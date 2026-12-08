@@ -35,4 +35,4 @@ Every merge to `main` becomes a release (`vYYYY.M.N`). The server updates itself
 Built on [TurboNZL/turboengine](https://github.com/TurboNZL/turboengine) (`.turboengine.json` says which commit and modules).
 
 ## License
-MIT, see `LICENSE`.
+PolyForm Noncommercial 1.0.0, see `LICENSE`. Free to use, change and share for any noncommercial purpose; selling it needs a separate licence from the owner. Releases before 2026-12-07 stay MIT.
