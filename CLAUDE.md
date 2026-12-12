@@ -8,10 +8,11 @@ This app is pinned to TurboNZL/turboengine (see `.turboengine.json`; `docs/devel
 **Check for engine changes** at the start of a session, and before changing a release workflow: attach the engine read-only (`add_repo` `TurboNZL/turboengine`), run `node scripts/engine-diff.mjs <this app> --show`, and tell the user what is new or missing (including mandatory modules the app does not pin). Do not port it unasked; upgrading is a deliberate act (update `engine.ref` when it is done).
 
 ## User preferences (how to work with them)
+- **Push to `main`, no pull requests** (engine policy, owner decision 2026-11-30; adopted here 2026-12-12). Commit work and push it straight to `main` when the owner has asked for the change (`git push origin <branch>:main`); do not open pull requests. `auto-pr.yml` is deleted. `release.yml` (one release per push to `main`, docs-only pushes skipped) and `check.yml` (main only) are the only workflows. Branch pushes build and release nothing, so a compile error shows up on `main`: run typecheck and the tests before pushing. A cloud session whose harness restricts it to a work branch still pushes there and says so; the owner (or an explicit instruction) moves it to `main`. Never force-push `main`.
 - Don't waste their usage. Fact-check and double-check yourself; use web search liberally.
 - They write casually; reply in normal capitalised prose.
 - Put effort into verifying against real runs, not only unit tests.
-- A merged PR cannot take new work: restart the branch from main for follow-up changes. Commit trailers as the harness gives them.
+- Commit trailers as the harness gives them.
 
 ## Decisions made (don't re-ask)
 | Topic | Decision |
@@ -55,7 +56,7 @@ packages/shared/       types and logic shared by both (recipe/ingredient parsing
 apps/android/          the engine's Android shell (WebView, share target, self-update), built by the release workflow's `android` job
 docs/guides/           user guides, bundled into Settings > Guides
 docs/development/      ENGINE.md (which engine modules are in), APPEARANCE.md (from the engine)
-.github/workflows/     auto-pr.yml (PR for every pushed branch), check.yml (push to main), release.yml (push to main: tag vYYYY.M.N and the GitHub release)
+.github/workflows/     check.yml (push to main), release.yml (push to main: tag vYYYY.M.N and the GitHub release)
 scripts/                install-pi.sh (installer), update.sh (updater): from the engine's server-install-update module
 ```
 Not there yet: several lists, an offline write queue, expiry dates, video transcription for Instagram, a Settings card for Android app updates (the app asks with a native dialog).
@@ -115,4 +116,4 @@ Not there yet: several lists, an offline write queue, expiry dates, video transc
 - 2026-12-12 (2): the owner's carbonara: the saved recipe had `125 ml` cream and `82½ ml` parmesan where the page says cups, and `2 x Free Range Eggs`. Taste could not be fetched (host blocked), so the cause is inferred: the page's JSON-LD lists metric only. The importer now turns an ml amount of a non-liquid that is within 3% of a common cup fraction back into cups (`cupsFromMl`, original ml kept in the note) and `parseIngredient` drops the `x` in "2 x eggs". UNVERIFIED against the real page: ask for the raw JSON-LD ingredient lines if it still differs. Re-import the recipe to see it.
 
 ## Session addendum: engine repin (2026-12-12)
-- Pin moved 2acf0ae -> ab71166 (`engine-sync.mjs --write --add-new`, then the one conflict by hand). Taken: new `ThemeUpdates.tsx`, `themePairs.ts`, `mobileClient.ts` (bridge name `TurboPantryAndroid`), the engine's new `AppearanceCard.tsx` (iframe preview, ten unlabelled colour swatches with a Dark/Light switch, layout picker hidden on phones) with TurboPantry's sample text; turbothemes lockfile moved to ab71166 (this also cleared the old `group` typecheck errors). Settings added: `kitPopups` (wired in `appearance.ts`), `kitMenus` (a TurboMusic menu test; does nothing here). Phones and tablets now always get the dock layout. `prebuilt-release` is pinned in spirit only: `release.yml` already builds once per push to main (its "main only" form); `auto-pr.yml` kept on purpose. `engine-sync` finds nothing left. Checked: typecheck, shared 183 + web 13 tests, built bundle's Settings > Appearance looked at in Chromium (1280 px; 390 px loaded without script errors, not looked at). Not run: Android, real GitHub workflows.
+- Pin moved 2acf0ae -> ab71166 (`engine-sync.mjs --write --add-new`, then the one conflict by hand). Taken: new `ThemeUpdates.tsx`, `themePairs.ts`, `mobileClient.ts` (bridge name `TurboPantryAndroid`), the engine's new `AppearanceCard.tsx` (iframe preview, ten unlabelled colour swatches with a Dark/Light switch, layout picker hidden on phones) with TurboPantry's sample text; turbothemes lockfile moved to ab71166 (this also cleared the old `group` typecheck errors). Settings added: `kitPopups` (wired in `appearance.ts`), `kitMenus` (a TurboMusic menu test; does nothing here). Phones and tablets now always get the dock layout. `prebuilt-release` is pinned in spirit only: `release.yml` already builds once per push to main (its "main only" form); `auto-pr.yml` was removed later the same day (see the push-to-main rule). `engine-sync` finds nothing left. Checked: typecheck, shared 183 + web 13 tests, built bundle's Settings > Appearance looked at in Chromium (1280 px; 390 px loaded without script errors, not looked at). Not run: Android, real GitHub workflows.
