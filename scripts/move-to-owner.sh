@@ -41,7 +41,7 @@ PORT="${PORT:-$PORT_DEFAULT}"
 if [ "$OLD" = "$OWNER" ]; then note "$APP already runs as $OWNER. Nothing to move."; exit 0; fi
 [ "$OLD" != root ] || die "the service runs as root; this script moves services off a dedicated account"
 
-APP_DIR="$(git -C "$WD" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$WD")"
+APP_DIR="$(git -c safe.directory="*" -C "$WD" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$WD")"
 OLD_HOME="$(getent passwd "$OLD" | cut -d: -f6 || true)"
 
 # every folder to hand over: the program, the data, the old home (only when the program or the data lives inside it), the one-folder install
