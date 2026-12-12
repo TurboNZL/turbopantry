@@ -1,4 +1,5 @@
 import { githubSource, start, type Appearance, type TurboThemes } from 'turbothemes';
+import { isMobileClient } from './mobileClient.ts';
 import type { DeviceSettings } from './settings.ts';
 import { isLayout } from './layout.ts';
 import layoutsCss from '../layouts.css?inline';
@@ -34,7 +35,8 @@ function ensure(s: DeviceSettings): TurboThemes {
 export function applyAppearance(s: DeviceSettings) {
   ensure(s).apply(s as Appearance);
   // layouts are this app's, not the themes'. Easy mode always uses the bottom bar: the same place on every screen, in reach of a thumb
-  document.documentElement.dataset.layout = s.easyMode ? 'dock' : isLayout(s.layout) ? s.layout : 'side';
+  if (s.kitPopups) document.documentElement.dataset.popup = 'kit'; else delete document.documentElement.dataset.popup;
+  document.documentElement.dataset.layout = s.easyMode || isMobileClient() ? 'dock' : isLayout(s.layout) ? s.layout : 'side';
   if (s.easyMode) document.documentElement.dataset.easy = ''; else delete document.documentElement.dataset.easy;
 }
 

@@ -17,6 +17,9 @@ export interface DeviceSettings {
   feedbackOn: boolean;
   feedbackRepo: string;
   feedbackToken: string;
+  /** Theme test options (Settings > Appearance > Theme updates): the liquid-glass kit's popups and menu. */
+  kitPopups: boolean;
+  kitMenus: boolean;
   /** Timers: play the beeps when one rings (the buzz and the message stay). */
   timerSound: boolean;
   /** Easy mode: the simplest screens (big controls, few choices, advanced things hidden). Off by default. */
@@ -39,7 +42,7 @@ export interface DeviceSettings {
 
 export const DEFAULT_SETTINGS: DeviceSettings = {
   theme: 'auto', ui: 'auto', layout: 'side', glass: 'regular', wallpaper: false, wallpaperCustom: false, wallpaperDarkness: 0.35,
-  showQuantities: true, unitMode: 'original', storeId: null, showPlaces: false, easyMode: false, stepQuantities: true, feedbackOn: false, feedbackRepo: 'TurboNZL/turbofeedback', feedbackToken: '', timerSound: true, listNotifications: false, themeUpdates: true, themesToken: '', serverUrl: '', token: '', cfAccessId: '', cfAccessSecret: '',
+  showQuantities: true, unitMode: 'original', storeId: null, showPlaces: false, easyMode: false, stepQuantities: true, kitPopups: false, kitMenus: false, feedbackOn: false, feedbackRepo: 'TurboNZL/turbofeedback', feedbackToken: '', timerSound: true, listNotifications: false, themeUpdates: true, themesToken: '', serverUrl: '', token: '', cfAccessId: '', cfAccessSecret: '',
 };
 
 const KEY = 'turbopantry.settings';
