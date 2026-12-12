@@ -148,6 +148,7 @@ describe('prettyStock, fineStep, suggestItemUnit', () => {
   it('counts weights in grams, liquids in ml, foods people weigh in grams, spices as one', () => {
     const u = (l: string) => suggestItemUnit(parseIngredient(l));
     expect(u('375 g pasta')).toBe('g'); expect(u('2 kg flour')).toBe('kg'); expect(u('1 cup milk')).toBe('ml'); expect(u('1 cup plain flour')).toBe('g');
+    expect(u('1/3 cup parmesan, finely grated')).toBe('g'); expect(u('250 ml cream')).toBe('ml'); expect(u('2 cups chicken stock')).toBe('ml');
     expect(u('1 tsp salt')).toBeNull(); expect(u('2 clove garlic')).toBe('clove'); expect(u('4 eggs')).toBeNull();
   });
 });

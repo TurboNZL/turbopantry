@@ -107,3 +107,8 @@ Not there yet: several lists, an offline write queue, expiry dates, video transc
 
 ## Session addendum: engine check (2026-12-07)
 - Compared with engine b87d5e1 (`engine-sync.mjs`, dry run): the pin was NOT moved. `ENGINE_PENDING.md` lists the files that need a decision. Nothing else changed.
+
+## Session addendum: import unit fix, feedback toolbar (2026-12-12)
+- **Parmesan became "ml"**: `suggestItemUnit` gave every cup of a non-weighed food the unit `ml` (a new item made at import). A cup of anything not poured (not milk, cream, stock, oil, sauce...) is now counted in grams; metric volumes and listed liquids stay ml. Test added. The recipe line itself was always parsed correctly (checked: "1/3 cup parmesan" stays cups).
+- **Feedback toolbar** copied from TurboMusic (`lib/feedback/feedback.ts`, `feedbackPure.ts`, `start.ts`; `html-to-image` 1.11.13): Settings > Server > Feedback toolbar (`feedbackOn/feedbackRepo/feedbackToken`, default repo `TurboNZL/turbofeedback`; the token stays on the device). Checked: the bar appears at 390 px with no errors. NOT run: drawing, screenshot, the GitHub upload. TurboMusic's debug recorder was not copied.
+- **"Step amounts not importing"**: NOT reproduced or fixed; waiting for an example line/site from the owner.

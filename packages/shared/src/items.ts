@@ -317,6 +317,8 @@ export function stockStatus(ing: Ingredient, factor: number, item: Item | null |
   return { state: item.qty > 0 ? 'some' : 'none', need, missing: need - item.qty, ...base };
 }
 
+const LIQUID = /\b(?:milk|cream|water|stock|broth|juice|oil|vinegar|wine|beer|sauce|syrup|yoghurt|yogurt|buttermilk|passata|coconut|soup|cider|liqueur|custard|honey|molasses|puree|purée)\b/i;
+
 /** The unit a new pantry item should be counted in, from the recipe line it was made from: weights in grams, liquids in ml, foods people weigh in grams even when the recipe says cups. */
 export function suggestItemUnit(ing: Ingredient): string | null {
   const dim = dimensionOf(ing.unit);
@@ -324,6 +326,8 @@ export function suggestItemUnit(ing: Ingredient): string | null {
   if (dim === 'volume') {
     if (ing.unit && ['cup', 'tbsp', 'tsp'].includes(ing.unit) && gramsPerCupFor(ing.name)) return 'g';
     if (ing.unit === 'tsp' || ing.unit === 'tbsp') return null; // spices and sauces: a jar or bottle, counted as one
+    // a cup of something that is not poured (grated parmesan, chopped nuts, rice) is a weight: ml only for metric volumes and for liquids
+    if (ing.unit === 'cup' && !LIQUID.test(ing.name)) return 'g';
     return 'ml';
   }
   return ing.unit; // eggs: null; garlic: clove; tomatoes: can

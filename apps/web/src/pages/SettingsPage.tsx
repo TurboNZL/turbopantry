@@ -1,4 +1,5 @@
 import { useSearchParams } from 'react-router-dom';
+import { FeedbackCard } from '../components/FeedbackCard.tsx';
 import { AppearanceLayout, WallpaperCard } from '../components/AppearanceCard.tsx';
 import { GuidesTab } from '../components/GuidesTab.tsx';
 import { Section } from '../components/Section.tsx';
@@ -52,7 +53,7 @@ export function SettingsPage() {
       {tab === 'duplicates' && <DuplicatesTab />}
       {tab === 'stores' && <StoresTab />}
       {tab === 'kitchen' && <KitchenTab />}
-      {tab === 'server' && <><AppUpdatesCard /><NotificationsCard /><ServerUpdateCard /><ServerCard /><PairCard /><InstagramCard /></>}
+      {tab === 'server' && <><AppUpdatesCard /><NotificationsCard /><ServerUpdateCard /><ServerCard /><PairCard /><InstagramCard /><Section title="Feedback toolbar"><FeedbackCard /></Section></>}
       {tab === 'guides' && <GuidesTab />}
       </ErrorBoundary>
     </div>

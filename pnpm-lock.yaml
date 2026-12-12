@@ -58,6 +58,9 @@ importers:
       '@turbopantry/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      html-to-image:
+        specifier: 1.11.13
+        version: 1.11.13
       jsqr:
         specifier: ^1.4.0
         version: 1.4.0
@@ -78,7 +81,7 @@ importers:
         version: 7.18.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       turbothemes:
         specifier: github:TurboNZL/turboengine#path:/themes
-        version: https://codeload.github.com/TurboNZL/turboengine/tar.gz/845cd00d3b1a62a4b986b308b6d0313057235c27#path:/themes
+        version: git+https://git@github.com:TurboNZL/turboengine.git#ab71166c6573de78b165f21a53658c2048a5acd0&path:/themes
       zustand:
         specifier: ^5.0.0
         version: 5.0.15(@types/react@19.3.0)(react@19.3.0)
@@ -911,6 +914,9 @@ packages:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
     engines: {node: '>= 0.4'}
 
+  html-to-image@1.11.13:
+    resolution: {integrity: sha512-cuOPoI7WApyhBElTTb9oqsawRvZ0rHhaHwghRLlTuffoD1B2aDemlCruLeZrUIIdvG7gs9xeELEPm6PhuASqrg==}
+
   is-binary-path@2.1.0:
     resolution: {integrity: sha512-ZMERYes6pDydyuGidse7OsHxtbI7WVeUEozgR/g7rd0xUimYNlvZRE/K2MgZTjWy725IfelLeVcEM97mmtRGXw==}
     engines: {node: '>=8'}
@@ -1281,8 +1287,8 @@ packages:
   ts-interface-checker@0.1.13:
     resolution: {integrity: sha512-Y/arvbn+rrz3JCKl9C4kVNfTfSm2/mEp5FSz5EsZSANGPSlQrpRI5M4PKF+mJnE52jOO90PnPSc3Ur3bTQw0gA==}
 
-  turbothemes@https://codeload.github.com/TurboNZL/turboengine/tar.gz/845cd00d3b1a62a4b986b308b6d0313057235c27#path:/themes:
-    resolution: {path: /themes, tarball: https://codeload.github.com/TurboNZL/turboengine/tar.gz/845cd00d3b1a62a4b986b308b6d0313057235c27}
+  turbothemes@git+https://git@github.com:TurboNZL/turboengine.git#ab71166c6573de78b165f21a53658c2048a5acd0&path:/themes:
+    resolution: {commit: ab71166c6573de78b165f21a53658c2048a5acd0, path: /themes, repo: git@github.com:TurboNZL/turboengine.git, type: git}
     version: 1.0.0
     engines: {node: '>=22.6'}
     hasBin: true
@@ -2091,6 +2097,8 @@ snapshots:
     dependencies:
       function-bind: 1.1.2
 
+  html-to-image@1.11.13: {}
+
   is-binary-path@2.1.0:
     dependencies:
       binary-extensions: 2.3.0
@@ -2431,7 +2439,7 @@ snapshots:
 
   ts-interface-checker@0.1.13: {}
 
-  turbothemes@https://codeload.github.com/TurboNZL/turboengine/tar.gz/845cd00d3b1a62a4b986b308b6d0313057235c27#path:/themes: {}
+  turbothemes@git+https://git@github.com:TurboNZL/turboengine.git#ab71166c6573de78b165f21a53658c2048a5acd0&path:/themes: {}
 
   typescript@5.9.3: {}
 

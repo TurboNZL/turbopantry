@@ -27,6 +27,7 @@
     "@fontsource/ubuntu": "^5.0.0",
     "@fontsource/vt323": "^5.0.0",
     "@turbopantry/shared": "workspace:*",
+    "html-to-image": "1.11.13",
     "jsqr": "^1.4.0",
     "lucide-react": "^1.56.0",
     "qrcode": "^1.5.4",
