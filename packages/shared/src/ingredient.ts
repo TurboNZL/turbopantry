@@ -124,6 +124,9 @@ export function parseIngredient(line: string, section: string | null = null): In
     rest = rest.replace(/^of\s+/i, '');
   }
 
+  // "2 x Free Range Eggs": the x only says "times"
+  if (out.quantity !== null && out.unit === null) rest = rest.replace(/^[x×]\s+/i, '');
+
   // trailing ", diced" and "(optional)" are notes, not part of the name
   const parens = [...rest.matchAll(/\(([^)]*)\)/g)].map((x) => x[1]!.trim()).filter(Boolean);
   if (parens.length) { notes.push(...parens); rest = rest.replace(/\s*\([^)]*\)/g, ''); }
@@ -242,4 +245,16 @@ export function scaleIngredient(i: Ingredient, factor: number): string {
   if (i.quantity === null) return i.raw;
   const q = formatQuantity(i.quantity * factor) + (i.quantityMax !== null ? `–${formatQuantity(i.quantityMax * factor)}` : '');
   return [q, unitLabel(i.unit, (i.quantityMax ?? i.quantity) * factor), i.name].filter(Boolean).join(' ') + (i.note ? `, ${i.note}` : '');
+}
+
+const CUP_FRACTIONS = [0.25, 1 / 3, 0.5, 2 / 3, 0.75, 1, 1.5, 2];
+/**
+ * Some sites list only the metric figure ("82.5ml parmesan"), which is a cup written in millilitres. A volume in ml of something that is not poured (grated
+ * cheese, nuts, rice) that is within 3% of a common cup fraction goes back to cups; liquids and every other amount are left as written.
+ */
+export function cupsFromMl(ing: Ingredient, isLiquid: (name: string) => boolean): Ingredient {
+  if (ing.unit !== 'ml' || ing.quantity === null || ing.quantityMax !== null || isLiquid(ing.name)) return ing;
+  const cups = ing.quantity / 250;
+  const hit = CUP_FRACTIONS.find((f) => Math.abs(cups - f) / f <= 0.03);
+  return hit === undefined ? ing : { ...ing, quantity: hit, unit: 'cup', note: [ing.note, `${ing.quantity} ml`].filter(Boolean).join('; ') };
 }

@@ -317,7 +317,7 @@ export function stockStatus(ing: Ingredient, factor: number, item: Item | null |
   return { state: item.qty > 0 ? 'some' : 'none', need, missing: need - item.qty, ...base };
 }
 
-const LIQUID = /\b(?:milk|cream|water|stock|broth|juice|oil|vinegar|wine|beer|sauce|syrup|yoghurt|yogurt|buttermilk|passata|coconut|soup|cider|liqueur|custard|honey|molasses|puree|purée)\b/i;
+export const LIQUID = /\b(?:milk|cream|water|stock|broth|juice|oil|vinegar|wine|beer|sauce|syrup|yoghurt|yogurt|buttermilk|passata|coconut|soup|cider|liqueur|custard|honey|molasses|puree|purée)\b/i;
 
 /** The unit a new pantry item should be counted in, from the recipe line it was made from: weights in grams, liquids in ml, foods people weigh in grams even when the recipe says cups. */
 export function suggestItemUnit(ing: Ingredient): string | null {

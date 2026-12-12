@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GROUPS, findDuplicates, pairKey, roundNice, parseIngredientBlock, groupOrder, plentyInStock, parseQuickAdd, searchItems, titleCase, sectionOf, cleanItemName, fineStep, prettyStock, suggestItemUnit, convertAmount, defaultsForUnit, displayAmount, formatStock, guessCategory, gramsPerCupFor, itemKey, matchItems, parseIngredient, stockStatus, type Item } from './index.ts';
+import { LIQUID, cupsFromMl, GROUPS, findDuplicates, pairKey, roundNice, parseIngredientBlock, groupOrder, plentyInStock, parseQuickAdd, searchItems, titleCase, sectionOf, cleanItemName, fineStep, prettyStock, suggestItemUnit, convertAmount, defaultsForUnit, displayAmount, formatStock, guessCategory, gramsPerCupFor, itemKey, matchItems, parseIngredient, stockStatus, type Item } from './index.ts';
 
 const item = (o: Partial<Item> & { name: string }): Item => ({ id: 1, aliases: [], category: 'Sauces & condiments', mode: 'amount', unit: null, qty: 0, step: 1, defaultQty: 1, minQty: 0, tracked: true, gramsPerCup: null, place: null, essential: false, ...o });
 
@@ -204,4 +204,14 @@ describe('each lists and rounding', () => {
   });
   it('drops "of your choice" from the name', () => { const p = parseIngredient('8 oz (225g) pasta of your choice'); expect(p.name).toBe('pasta'); expect(p.note).toContain('225g'); });
   it('rounds converted weights to 450', () => { expect(roundNice(453.6)).toBe(450); expect(roundNice(227)).toBe(225); expect(roundNice(110)).toBe(110); expect(roundNice(12.4)).toBe(12); });
+});
+
+describe('metric-only import lines', () => {
+  it('puts a cup written in ml back to cups unless it is a liquid; "2 x eggs" has no x', () => {
+    const f = (l: string) => { const i = cupsFromMl(parseIngredient(l), (n) => LIQUID.test(n)); return [i.quantity === null ? null : Math.round(i.quantity * 100) / 100, i.unit, i.name]; };
+    expect(f('82.5ml parmesan, finely grated')).toEqual([0.33, 'cup', 'parmesan']);
+    expect(f('125ml light thickened cooking cream')).toEqual([125, 'ml', 'light thickened cooking cream']);
+    expect(f('100 ml grated cheddar')).toEqual([100, 'ml', 'grated cheddar']);
+    expect(f('2 x Free Range Eggs')).toEqual([2, null, 'Free Range Eggs']);
+  });
 });

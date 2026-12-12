@@ -1,4 +1,4 @@
-import { cleanSteps, parseIngredient, parseMinutes, parseServings, sectionHeading, type Ingredient, type RecipeInput } from '@turbopantry/shared';
+import { LIQUID, cleanSteps, cupsFromMl, parseIngredient, parseMinutes, parseServings, sectionHeading, type Ingredient, type RecipeInput } from '@turbopantry/shared';
 import { decodeEntities, htmlToText, ldJsonBlocks, metaTags } from './html.ts';
 
 type Json = unknown;
@@ -80,7 +80,7 @@ export function extractFromJsonLd(html: string, pageUrl: string): RecipeInput | 
   for (const line of rawIngredients) {
     const head = sectionHeading(line);
     if (head) { section = head; continue; }
-    ingredients.push(parseIngredient(line, section));
+    ingredients.push(cupsFromMl(parseIngredient(line, section), (n) => LIQUID.test(n)));
   }
 
   const title = text(recipe['name']) || meta.get('og:title') || '';
