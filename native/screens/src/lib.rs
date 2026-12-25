@@ -111,7 +111,7 @@ names! {
     Set { Card, Bare, Lines, Grid }
     /// Chips: as many as you like can be on. Pill: one of a few, joined.
     Spread { Chips, Pill }
-    Typing { Words, Name, Number, Address, Secret, Code }
+    Typing { Words, Title, Number, Address, Secret, Code }
     /// Lucide's names.
     Icon { BookOpen, Package, ShoppingCart, Settings, Plus, Trash2, PackageX, Undo2, Check, Pin, Pencil, SlidersHorizontal, Store, ListChecks, Clock, Users, ExternalLink, FolderPlus, Link2, ChefHat, Timer, Pause, Play, X, Ellipsis, PackagePlus, PackageMinus, Equal, ArrowUp, ArrowDown, Copy, ScanLine, Smartphone, Merge, Camera, Bell }
 }

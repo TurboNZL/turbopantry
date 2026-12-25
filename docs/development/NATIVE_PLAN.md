@@ -1,6 +1,6 @@
 # TurboPantry native plan
 
-Written 2026-12-25 from the code at `422db86`. It follows TurboMusic's plan of the same name and "Native apps: build it once" in turboengine's `CLAUDE.md`. Nothing here is built unless it says so. Update this file when a step lands or a decision changes, and keep the checklist honest.
+Written 2026-12-25 from the code at `422db86`. It follows TurboMusic's plan of the same name and "Native apps: build it once" in turboengine's `CLAUDE.md`. What is built is said at each step. Update this file when a step lands or a decision changes, and keep the checklist honest.
 
 **The goal:** a feature is built once, in the core, and appears on the phone and in the browser. Nobody has to remind a session about parity.
 
@@ -55,7 +55,7 @@ The Android app is that web page in a window, plus the share sheet, notification
 **Screens as data** use the format TurboViewer made (`native/screens` there). It is meant to become an engine module; until it is one, TurboPantry has its own copy with only the parts it uses, and says where it differs.
 
 ## What stays where
-- **On the server:** everything that reaches out to other sites (importing, Osta's page in a headless browser, Instagram), photos, accounts, the update button. The rules only importing needs (`caption.ts`, `duration.ts`, `cupsFromMl`, `expandEachLine`) stay in TypeScript with it.
+- **On the server:** everything that reaches out to other sites (importing, Osta's page in a headless browser, Instagram), photos, accounts, the update button. The rules only importing needs (`caption.ts`, `duration.ts`, `cupsFromMl`) stay in TypeScript with it.
 - **In the browser version:** everything it has. It keeps its React screens until the core draws them.
 - **Only on the phone:** share sheet, notifications, picture in picture, the camera for pairing, vibration, the updater.
 - **Not dropped, only last:** the 3D kitchen and the shop map. They need a drawing part of their own.
@@ -71,6 +71,10 @@ The Android app is that web page in a window, plus the share sheet, notification
 ## Build order
 ### Step 1: the rules
 For each piece: the TypeScript writes its answers, then the Rust gives the same ones. **Done when** all pieces pass and CI checks both sides.
+
+**State (2026-12-25): built.** `native/core/src/{amounts,method,items,stock,links,words}.rs`; the answers are in `native/vectors`, and `native.yml` checks both sides. Changing a rule on purpose made the check fail, so it does look. Names are sorted for English, as the browser does it there; other languages may differ for some letters.
+
+**Found on the way:** when a recipe has the same thing on two lines, the web's "I cooked this" shows two amounts left, each as if the other line were not there. The core has one line for it. The web page was not changed.
 
 ### Step 2: the phone app, daily use
 Shopping, Pantry, Recipes, a recipe with timers and "I cooked this", the item sheet, appearance, pairing. **Done when** the owner can shop and cook with it for a week without opening the old app.

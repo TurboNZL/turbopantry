@@ -298,7 +298,7 @@ private fun Typed(f: JSONObject, desk: Desk) {
     val plain = LocalTextStyle.current
     KField(desk.fields[id] ?: f.text("text"), { desk.fields[id] = it }, f.text("label"), Modifier.fillMaxWidth().then(if (single) Modifier else Modifier.heightIn(min = (30 + lines * 24).dp)), single, if (kind == Typing.secret) PasswordVisualTransformation() else VisualTransformation.None,
         when (kind) {
-            Typing.words -> KeyboardOptions(capitalization = KeyboardCapitalization.Sentences); Typing.name -> KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+            Typing.words -> KeyboardOptions(capitalization = KeyboardCapitalization.Sentences); Typing.title -> KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
             Typing.number -> KeyboardOptions(keyboardType = KeyboardType.Decimal); Typing.address -> KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false)
             Typing.secret -> KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false); Typing.code -> KeyboardOptions(autoCorrectEnabled = false)
         }, style = plain)
