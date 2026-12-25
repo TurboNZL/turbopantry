@@ -1,0 +1,14 @@
+[package]
+name = "pantry-jni"
+version = "0.1.0"
+edition = "2021"
+license = "PolyForm-Noncommercial-1.0.0"
+description = "The core for the Android app"
+
+[lib]
+name = "turbopantry"
+crate-type = ["cdylib"]
+
+[dependencies]
+pantry-core = { path = "../core" }
+jni = "0.21"

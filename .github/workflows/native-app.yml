@@ -1,0 +1,68 @@
+# The native Android app (native/android): the Rust core for phones, the APK, and a run on an emulator against a throwaway server. It releases nothing: the APK is an
+# artifact of the run, and try-outs for the owner go on TurboNZL/turboui.
+name: Native app
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['native/**', '!native/vectors/**', '!native/**.md', '.github/workflows/native-app.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: "~/.cargo/registry\n~/.cargo/bin\nnative/target", key: "native-${{ hashFiles('native/Cargo.lock') }}", restore-keys: native- }
+      - name: The core for phones
+        working-directory: native
+        run: |
+          rustup target add aarch64-linux-android x86_64-linux-android
+          command -v cargo-ndk || cargo install cargo-ndk --locked
+          export ANDROID_NDK_HOME=$(ls -d $ANDROID_HOME/ndk/2[78].* | sort -V | tail -1)
+          rm -rf target/jniLibs
+          cargo ndk -t arm64-v8a -t x86_64 -P 29 -o target/jniLibs build --release --locked -p pantry-jni
+          ls -lR target/jniLibs
+      - name: The design kit
+        run: native/android/get-kit.sh
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '9.9.4' }
+      - name: The APK
+        run: |
+          gradle -p native/android :app:assembleRelease -PappVersion=2026.12.$((1000 + ${{ github.run_number }}))
+          mkdir -p out && cp native/android/app/build/outputs/apk/release/app-release.apk out/app.apk && cp native/android/app/build/outputs/mapping/release/mapping.txt out/ && ls -l out
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: out }
+  emulator:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with: { name: apk, path: out }
+      - name: Start an emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sdk=$ANDROID_HOME; img="system-images;android-36;google_apis;x86_64"
+          export ANDROID_AVD_HOME=$HOME/avd && mkdir -p $ANDROID_AVD_HOME
+          yes | $sdk/cmdline-tools/latest/bin/sdkmanager "emulator" "platform-tools" "$img" >/dev/null
+          echo no | $sdk/cmdline-tools/latest/bin/avdmanager create avd -n test -k "$img" -d pixel_6
+          $sdk/emulator/emulator -avd test -no-window -no-audio -no-boot-anim -memory 4096 -cores 4 -gpu swiftshader_indirect >/tmp/emulator.log 2>&1 &
+          echo "$sdk/platform-tools" >> $GITHUB_PATH
+          timeout 900 $sdk/platform-tools/adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 /tmp/emulator.log; exit 1; }
+      - name: Use the app
+        timeout-minutes: 20
+        run: node native/android/ci/drive.mjs out/app.apk shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: shots }

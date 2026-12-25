@@ -181,4 +181,4 @@ impl From<Line> for Part { fn from(l: Line) -> Part { Part::Line(Box::new(l)) } 
 pub fn section(id: impl Into<String>, title: impl Into<String>, set: Set, parts: Vec<Part>) -> Section { Section { id: id.into(), title: title.into(), set, parts } }
 
 /// A Kotlin enum of the names, for a painter whose `when` then has to know every one of them, or it does not compile.
-pub fn kotlin(name: &str, names: &[&str]) -> String { format!("enum class {name} {{ {} }}\n", names.join(", ")) }
+pub fn kotlin(name: &str, names: &[&str]) -> String { let safe = |n: &&str| if matches!(*n, "package" | "open") { format!("`{n}`") } else { n.to_string() }; format!("enum class {name} {{ {} }}\n", names.iter().map(safe).collect::<Vec<_>>().join(", ")) }

@@ -66,7 +66,7 @@ fn an_unreadable_question_does_no_harm() { let mut c = core(); for (n, a) in [("
 #[test]
 fn the_painters_names_are_up_to_date() {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../android/app/src/main/kotlin/app/turbopantry/Kinds.kt");
-    let want = format!("// Written by native/core/tests/screens.rs (WRITE=1 cargo test -p pantry-core --test screens). Do not edit.\n@file:Suppress(\"EnumEntryName\")\npackage app.turbopantry\n\n{}{}{}{}{}{}{}{}", kotlin("PartKind", Part::VARIANTS), kotlin("Tone", Tone::VARIANTS), kotlin("Mark", Mark::VARIANTS), kotlin("Set", Set::VARIANTS), kotlin("Spread", Spread::VARIANTS), kotlin("Typing", Typing::VARIANTS), kotlin("Icon", Icon::VARIANTS), kotlin("Deed", Deed::VARIANTS));
+    let want = format!("// Written by native/core/tests/screens.rs (WRITE=1 cargo test -p pantry-core --test screens). Do not edit.\n@file:Suppress(\"EnumEntryName\")\npackage app.turbopantry\n\n{}{}{}{}{}{}{}{}", kotlin("PartKind", Part::VARIANTS), kotlin("Tone", Tone::VARIANTS), kotlin("MarkKind", Mark::VARIANTS), kotlin("SetKind", Set::VARIANTS), kotlin("Spread", Spread::VARIANTS), kotlin("Typing", Typing::VARIANTS), kotlin("IconName", Icon::VARIANTS), kotlin("Deed", Deed::VARIANTS));
     if std::env::var("WRITE").is_ok() { std::fs::write(path, &want).unwrap(); }
     assert_eq!(std::fs::read_to_string(path).unwrap_or_default(), want, "run: WRITE=1 cargo test -p pantry-core --test screens");
 }
