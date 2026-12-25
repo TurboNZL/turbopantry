@@ -3,7 +3,7 @@
 name: Native core
 on:
   push:
-    paths: ['native/core/**', 'native/screens/**', 'native/vectors/**', 'native/Cargo.*', 'packages/shared/**', 'apps/web/test/**', '.github/workflows/native.yml']
+    paths: ['native/core/**', 'native/screens/**', 'native/vectors/**', 'native/test/**', 'packages/server/**', 'native/Cargo.*', 'packages/shared/**', 'apps/web/test/**', '.github/workflows/native.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,4 +21,6 @@ jobs:
         run: pnpm --filter @turbopantry/shared --filter @turbopantry/web test
       - name: The Rust gives the same answers
         working-directory: native
-        run: cargo test --locked --workspace
+        run: cargo test --locked --workspace && cargo build --locked --example ask -p pantry-core
+      - name: The core uses a real server as the phone does
+        run: node --test native/test/live.test.mjs

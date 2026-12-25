@@ -1,0 +1,12 @@
+// Written by native/core/tests/screens.rs (WRITE=1 cargo test -p pantry-core --test screens). Do not edit.
+@file:Suppress("EnumEntryName")
+package app.turbopantry
+
+enum class PartKind { text, switch, choices, pick, number, buttons, field, line, link, tile, picture, step, code, busy, blank, appearance }
+enum class Tone { plain, quiet, title, big, strong, warn, bad }
+enum class Mark { none, good, warn, bad, accent }
+enum class Set { card, bare, lines, grid }
+enum class Spread { chips, pill }
+enum class Typing { words, name, number, address, secret, code }
+enum class Icon { bookOpen, package, shoppingCart, settings, plus, trash2, packageX, undo2, check, pin, pencil, slidersHorizontal, store, listChecks, clock, users, externalLink, folderPlus, link2, chefHat, timer, pause, play, x, ellipsis, packagePlus, packageMinus, equal, arrowUp, arrowDown, copy, scanLine, smartphone, merge, camera, bell }
+enum class Deed { request, listen, hush, keep, say, open, copy, scan, photo, alarm, ring, askNotify, notify, leave }
