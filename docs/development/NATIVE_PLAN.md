@@ -1,0 +1,170 @@
+# TurboPantry native plan
+
+Written 2026-12-25 from the code at `422db86`. It follows TurboMusic's plan of the same name and "Native apps: build it once" in turboengine's `CLAUDE.md`. Nothing here is built unless it says so. Update this file when a step lands or a decision changes, and keep the checklist honest.
+
+**The goal:** a feature is built once, in the core, and appears on the phone and in the browser. Nobody has to remind a session about parity.
+
+## Decided
+| Topic | Decision | By |
+|---|---|---|
+| Phone | A native Compose app on turboengine's `compose-kit` | Owner, 2026-12-25 |
+| Browser | Stays | Owner, for all apps |
+| Logic | One Rust core decides, each platform only draws | Owner, for all apps |
+| Server | Today's Node server stays, with the same API and the same database | Limit of this round |
+| Styles | The six built-in ones, dark first | Owner, for all apps |
+| Cost | Free to run. No rented servers, no paid API | Owner |
+| Selling | Maybe later. Keep it possible | Owner |
+
+## What TurboPantry does today
+Four pages and a server. From reading the code, not from using every screen.
+
+- **Shopping.** One shared list. Typing `750 ch` finds chicken and asks for 750 g. Tapping a line crosses it off and puts it in the pantry; the bin removes it without doing so. Lines are grouped by shop group, in the order of the chosen store. "Add from pantry" browses everything that is kept.
+- **Pantry.** Every item with an amount, plus and minus, "mark as out" with Undo for 10 seconds, and a button that puts it on the list. Items running low are offered at the top.
+- **Recipes.** Imported from websites, Osta, Instagram or pasted text, or written by hand. Amounts scale with the servings and can be shown in metric. The page says how many ingredients are in the house, adds the shortfall to the list, starts timers from the method, and has a full-screen cooking view. "I cooked this" takes the used amounts out of the pantry.
+- **Settings.** Appearance, Items (every detail of an item), Duplicates, Stores (group order and a map), Kitchen (a floor plan), Server (sign-in, pairing, Instagram, updates), Guides.
+- **Live.** Every change reaches the other devices over one open stream (`/api/events`).
+- **Easy mode:** larger controls and fewer choices, for the whole app.
+
+The Android app is that web page in a window, plus the share sheet, notifications, picture in picture and its own updater.
+
+## The parts
+```
+        turbopantry core (Rust)
+   rules  ·  state  ·  screens
+      |                   |
+  Compose app        browser app            server (Node, today's)
+  (phone)            (React today,          recipes, items, list, import,
+                      core as WASM later)   accounts, live stream
+```
+
+**The core never touches the network, the disk or the clock.** The app hands it what the server said, what was tapped and what time it is. The core answers with the screen to draw and a list of things to do: send this request, keep this, show this message.
+
+| Piece | Holds | Comes from |
+|---|---|---|
+| `amounts` | Reading and writing amounts, units, converting, scaling | `shared/ingredient.ts`, `shared/units.ts` |
+| `method` | Ingredients and times inside a step, amounts in a step | `shared/method.ts` |
+| `items` | Names, matching, search, shop groups, duplicates, how things are counted | `shared/items.ts`, `ItemSheet.tsx` |
+| `stock` | Recipe against pantry, what cooking uses up, "plenty in stock" | `shared/items.ts`, `CookSheet.tsx` |
+| `links` | Which item each recipe line is | `IngredientLinker.tsx` |
+| `words` | Durations, clocks, notifications, the pairing code | `timers.ts`, `listAlerts.ts`, `pairCode.ts` |
+| `app` | What is loaded, what is open, what a tap does, what to ask the server | The pages |
+| `screens` | What is on each screen, in which order, with which words | The pages |
+
+`amounts` depends on nothing. `method`, `items`, `stock` and `links` may use `amounts`, and `stock` and `links` may use `items`. The rules know nothing about `app` or `screens`. Each rules piece has a file of questions and answers written by the TypeScript, so it can be rewritten in another language (Blood, one day) without touching the rest.
+
+**Screens as data** use the format TurboViewer made (`native/screens` there). It is meant to become an engine module; until it is one, TurboPantry has its own copy with only the parts it uses, and says where it differs.
+
+## What stays where
+- **On the server:** everything that reaches out to other sites (importing, Osta's page in a headless browser, Instagram), photos, accounts, the update button. The rules only importing needs (`caption.ts`, `duration.ts`, `cupsFromMl`, `expandEachLine`) stay in TypeScript with it.
+- **In the browser version:** everything it has. It keeps its React screens until the core draws them.
+- **Only on the phone:** share sheet, notifications, picture in picture, the camera for pairing, vibration, the updater.
+- **Not dropped, only last:** the 3D kitchen and the shop map. They need a drawing part of their own.
+
+## Moving without breaking anything
+1. The released app and the server stay as they are until the owner has said yes to the native one.
+2. The native app talks to today's server through today's API. It sends nothing the web page does not send.
+3. It installs beside the old app, as **TurboPantry Try-out** with the id `turbonzl.turbopantry.next`. Test builds go on `TurboNZL/turboui` releases, never on TurboPantry's, because the old app offers the newest release with an APK as its update.
+4. After a deliberate change to a rule in `packages/shared`: write the answers again, then make the Rust agree. The build fails until it does.
+
+**Pushing without releasing:** every push to `main` starts `engine-sync`, which can start a release, even when only documents changed. Pushes that should release nothing need `[skip ci]` in the newest commit's message.
+
+## Build order
+### Step 1: the rules
+For each piece: the TypeScript writes its answers, then the Rust gives the same ones. **Done when** all pieces pass and CI checks both sides.
+
+### Step 2: the phone app, daily use
+Shopping, Pantry, Recipes, a recipe with timers and "I cooked this", the item sheet, appearance, pairing. **Done when** the owner can shop and cook with it for a week without opening the old app.
+
+### Step 3: the phone app, everything else
+Importing and writing recipes, linking lines to items, groups, all item settings, duplicates, stores, devices, notifications, cooking in picture in picture, easy mode, the updater. **Done when** every row of the checklist is ticked for the phone. Only then ask the owner about replacing the released app.
+
+### Step 4: the browser on the same core
+One piece at a time, as TurboMusic does with its ratings: first the rules as WASM, then the screens, one page at a time.
+
+### Step 5: the maps
+A floor plan part for the kitchen and the shop, drawn by the kit.
+
+A Rust server is not planned. The Node server works, is small in use, and nothing in the native app needs another one.
+
+## The look
+TurboMusic's house rules apply (its `docs/development/NATIVE_PLAN.md`, "House rules"). What they mean here:
+- **One row for everything.** Pantry, shopping list, "Add from pantry", suggestions, cooking and the item list are the same row with different keys on it.
+- **Nothing moves when it is tapped.** Each key keeps its place when an item is out or Undo is on offer.
+- **Rare things go in the row's menu** (hold a row). The page keeps only what is used every day.
+- **The dock stays:** Recipes, Pantry, Shopping, Settings, with the number of open lines on Shopping.
+- **One hand, standing in a shop:** targets of 44 or more, plus and minus instead of typing, Undo instead of "are you sure".
+
+## Keeping it sellable
+- **Osta and Instagram** are other people's services, read without an agreement. Before anything is sold they should be separate, removable plugins on the server. Reading a recipe website's own recipe data is a normal thing to do, but copying its text and photos for others is not.
+- **No GPL code** in the app, and the licence of anything new is checked. The core's libraries are MIT or Apache 2.0.
+- **The updater is one removable piece**, because Google Play forbids it.
+- A buyer needs a server today. A version that works on one phone without a server would be the easier thing to sell; the core is built so that this stays possible.
+
+## Parity checklist
+**P** phone, **B** browser on the shared core. Tick only what has been **used** there, not what compiles. When a feature is added anywhere, add its row in the same commit.
+
+| Feature | Step | P | B |
+|---|---|---|---|
+| **Shopping** | | | |
+| The list by shop group, amounts with plus and minus | 2 | ☐ | ☐ |
+| Cross off into the pantry, with Undo; remove without buying | 2 | ☐ | ☐ |
+| Add by typing, with suggestions; new items | 2 | ☐ | ☐ |
+| Add from pantry, coloured by stock | 2 | ☐ | ☐ |
+| "You have some already": more, out, or leave the count | 2 | ☐ | ☐ |
+| Running low offers | 2 | ☐ | ☐ |
+| Order of the chosen store | 2 | ☐ | ☐ |
+| Shop map | 5 | ☐ | ☐ |
+| **Pantry** | | | |
+| Items by group, amounts, typed amounts | 2 | ☐ | ☐ |
+| Mark as out with Undo; add to the list | 2 | ☐ | ☐ |
+| Find or add ("2kg flour"), Have and Out of filters | 2 | ☐ | ☐ |
+| Item sheet: name, how it is counted, usual amount, can't run out | 2 | ☐ | ☐ |
+| All item settings: group, place, keep at least, other names, grams in a cup | 3 | ☐ | ☐ |
+| Duplicates: merge or "these are different" | 3 | ☐ | ☐ |
+| 3D kitchen and its editor | 5 | ☐ | ☐ |
+| **Recipes** | | | |
+| List with photos, search, groups | 2 | ☐ | ☐ |
+| Recipe page: servings, metric, hide amounts, ticking, out marks | 2 | ☐ | ☐ |
+| Amounts and ingredients inside the method; timers | 2 | ☐ | ☐ |
+| Add what is missing to the list | 2 | ☐ | ☐ |
+| I cooked this, with Undo and running low | 2 | ☐ | ☐ |
+| Full-screen cooking, screen stays on | 2 | ☐ | ☐ |
+| Import from a link, from the share sheet, from pasted text | 3 | ☐ | ☐ |
+| Write and edit, photo from the phone | 3 | ☐ | ☐ |
+| Link lines to items | 3 | ☐ | ☐ |
+| Make, rename and delete groups | 3 | ☐ | ☐ |
+| **App** | | | |
+| Six styles, colours, light and dark | 2 | ☐ | ☐ |
+| Pairing by code, link and camera; Cloudflare Access | 2 | ☐ | ☐ |
+| Live updates, last copy shown when there is no connection | 2 | ☐ | ☐ |
+| Making a code for another device; list and remove devices; your name | 3 | ☐ | ☐ |
+| Stores: make, order, delete | 3 | ☐ | ☐ |
+| Easy mode | 3 | ☐ | ☐ |
+| Notification when someone changes the list | 3 | ☐ | n/a |
+| Cooking in picture in picture | 3 | ☐ | n/a |
+| The app updates itself | 3 | ☐ | n/a |
+| Update the server; Instagram sign-in | 3 | ☐ | ☐ |
+| Guides, wallpaper, feedback toolbar | 3 | ☐ | ☐ |
+
+The list was made by reading the code. Before the phone app is called finished, walk through the old one beside it.
+
+## Open questions
+Each has a safe answer that is used until the owner says otherwise.
+
+| Question | Used until answered |
+|---|---|
+| When the native app takes over: keep today's id (`nz.turbo.turbopantry`) and key, or move to the suite's `turbonzl.turbopantry.android` and key? Moving means installing it anew and pairing again; the data is on the server | A temporary id. Nothing decided |
+| Changing things without a connection? Today a change needs the server | Same as today: the app says it could not save and puts the old value back |
+| Does easy mode have to be in the first version the owner uses daily? | No, step 3 |
+| Are the 3D kitchen and shop map used? | They come last, but they are not dropped |
+| Should it work without a server one day, for people who buy it? | Kept possible, not built |
+| Osta and Instagram as plugins? | Not before selling is decided |
+| Several shopping lists? In the brief, never built | Not added: this is a move, not new features |
+
+## Risks
+| Risk | What limits it |
+|---|---|
+| The core disagrees with the server about a rule | Both sides answer the same question files in CI |
+| Two apps to look after | The old one gets fixes only |
+| The kit's glass buttons and menus are being reworked | The app uses the kit's parts and never copies them |
+| A small feature is lost on the way | The checklist, and the walk beside the old app |
