@@ -23,7 +23,7 @@ const paths = {
 mkdirSync(join(main, 'res/drawable'), { recursive: true });
 for (const name of names) {
   const src = readFileSync(join(lucide, `dist/esm/icons/${name}.mjs`), 'utf8');
-  const nodes = new Function(`return ${/node: (\[[\s\S]*?\n  \])\n\};/.exec(src)[1]}`)();
+  const { node: nodes } = new Function(`return ${/const __iconData = (\{[\s\S]*?\n\});/.exec(src)[1]}`)();
   const body = nodes.map(([tag, a]) => `    <path android:pathData="${paths[tag](a)}" android:strokeColor="#FF000000" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />`).join('\n');
   writeFileSync(join(main, `res/drawable/ic_l_${name.replaceAll('-', '_')}.xml`), `<!-- lucide "${name}" (ISC), made by native/android/icons.mjs -->\n<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">\n${body}\n</vector>\n`);
 }
