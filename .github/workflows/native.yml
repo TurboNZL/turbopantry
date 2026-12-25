@@ -1,0 +1,24 @@
+# The Rust core (native/, docs/development/NATIVE_PLAN.md): it must give the answers in native/vectors, and those must be what the TypeScript says today.
+# It releases nothing.
+name: Native core
+on:
+  push:
+    paths: ['native/core/**', 'native/screens/**', 'native/vectors/**', 'native/Cargo.*', 'packages/shared/**', 'apps/web/test/**', '.github/workflows/native.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: The questions are answered as the TypeScript answers them
+        run: pnpm --filter @turbopantry/shared --filter @turbopantry/web test
+      - name: The Rust gives the same answers
+        working-directory: native
+        run: cargo test --locked --workspace
