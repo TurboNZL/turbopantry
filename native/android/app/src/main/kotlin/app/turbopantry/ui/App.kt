@@ -19,11 +19,13 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -56,7 +58,9 @@ private fun Shell(m: Model, w: JSONObject, menus: Menus, layers: Layers) {
     fun rest() { keyboard?.hide(); nowhere.requestFocus() }
     val activity = LocalActivity.current as? MainActivity; DisposableEffect(full) { activity?.awake(full); onDispose { activity?.awake(false) } }
     BackHandler { m.ask("back") }
-    CompositionLocalProvider(LocalRest provides ::rest) { Box(Modifier.fillMaxSize()) {
+    // the kit's Stepper lets go of its field by clearing the focus, and that would open the keyboard on the first field of the page: it goes to nowhere instead
+    val focus = LocalFocusManager.current; val calm = remember(focus) { object : FocusManager by focus { override fun clearFocus(force: Boolean) { keyboard?.hide(); nowhere.requestFocus() } } }
+    CompositionLocalProvider(LocalFocusManager provides calm) { Box(Modifier.fillMaxSize()) {
         // clearing the focus would only give it to the first field on the screen: it goes here instead
         Box(Modifier.size(0.dp).focusRequester(nowhere).focusable())
         val under = if (layers.all.any { !it.leaving }) Modifier.clearAndSetSemantics { } else Modifier // under a sheet the page cannot be reached, by a screen reader either
@@ -81,7 +85,7 @@ private fun Shell(m: Model, w: JSONObject, menus: Menus, layers: Layers) {
                 val foot = s.optJSONArray("foot").objects()
                 if (foot.isNotEmpty() && !typing) Row(inset.fillMaxWidth().bar(behind, RoundedCornerShape(if (look.glass) 32.dp else minOf(look.card, 26.dp)), pane = 2).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { for (b in foot) Press(b, desk, Modifier.weight(1f)) { rest() } }
                 // with the keyboard up, what is being typed gets the room
-                if (tabs.isNotEmpty() && !typing && !full) Box(Modifier.padding(horizontal = sides)) { Dock(tabs.map { DockItem(icon(it.text("icon")) ?: R.drawable.ic_l_check, if (it.has("count")) "${it.text("label")} ${it.text("count")}" else it.text("label")) }, at.coerceAtLeast(0), behind) { i -> m.use(json("act" to "tab"), tabs[i].text("id"), emptyMap()) } }
+                if (tabs.isNotEmpty() && !typing && !full) Box(Modifier.padding(horizontal = sides)) { Dock(tabs.map { DockItem(icon(it.text("icon")) ?: R.drawable.ic_l_check, it.text("label"), it.text("count").toIntOrNull() ?: 0) }, at.coerceAtLeast(0), behind) { i -> m.use(json("act" to "tab"), tabs[i].text("id"), emptyMap()) } }
             }
         }
         s.optJSONObject("sheet")?.let { x -> key(x.text("key")) { val own = remember { Desk { a, v, f -> m.use(a, v, f) } }; SheetOf(m, x, own) } }

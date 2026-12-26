@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -21,12 +19,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -36,7 +32,6 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -51,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import app.turbopantry.*
 import app.turbopantry.R
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 import turbonzl.kit.*
@@ -63,9 +57,6 @@ class Desk(private val send: (JSONObject, Any?, Map<String, String>) -> Unit) {
     fun use(act: JSONObject, value: Any? = null) { if (act.has("ask")) waiting = act to value else send(act, value, fields.toMap()) }
     fun answer() { waiting?.let { (a, v) -> send(a, v, fields.toMap()) }; waiting = null }
 }
-
-/** Puts the keyboard away and lets go of a field. Clearing the focus would only give it to the first field on the page, the search box. */
-val LocalRest = staticCompositionLocalOf<() -> Unit> { {} }
 
 /** What to draw a row's corners like: the first and the last of a card are round. */
 class Edge(val first: Boolean, val last: Boolean)
@@ -161,7 +152,7 @@ private fun colour(mark: String): Color? { val p = LocalPalette.current; return 
 fun Press(b: JSONObject, desk: Desk, modifier: Modifier = Modifier, before: () -> Unit = {}) {
     val tone = Tone.valueOf(b.text("tone")); val act = b.act()
     if (act == null) { Text(b.text("label"), modifier, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge, color = LocalPalette.current.muted); return }
-    KButton(b.text("label"), modifier, strong = tone == Tone.strong, bad = tone == Tone.bad, enabled = b.optBoolean("enabled")) { before(); desk.use(act) }
+    KButton(b.text("label"), modifier, strong = tone == Tone.strong, bad = tone == Tone.bad, enabled = b.optBoolean("enabled"), icon = icon(b.text("icon"))) { before(); desk.use(act) }
 }
 private fun items(menu: JSONArray?, desk: Desk) = menu.objects().map { i -> MenuItem(i.text("label"), i.optBoolean("bad"), i.optBoolean("on"), i.optBoolean("group"), icon(i.text("icon"))) { desk.use(i.getJSONObject("act")) } }
 @Composable
@@ -169,8 +160,7 @@ fun KeyOf(k: JSONObject, desk: Desk, size: Dp = 40.dp, bare: Boolean = false) {
     val menus = LocalMenus.current; val spot = remember { Spot() }; val on = k.optBoolean("enabled"); val name = k.text("label"); val draw = icon(k.text("icon")) ?: return; val id = "key:$name"
     val menu = k.optJSONArray("menu"); val word = k.text("word")
     if (word.isNotEmpty()) { Box(Modifier.spot(spot).semantics { contentDescription = "$name $word" }) { Chip(word, k.optBoolean("on"), leading = { Glyph(draw, null, Modifier.size(17.dp)) }) { if (menu != null) menus.open = MenuSpec(spot.rect, items(menu, desk), name) else k.act()?.let { desk.use(it) } } }; return }
-    IconKey(draw, name, Modifier.spot(spot).then(if (menu != null) Modifier.lent(id) else Modifier).graphicsLayer { alpha = if (on) 1f else 0.28f }.then(if (on) Modifier else Modifier.semantics { disabled() }), size, k.optBoolean("on"), bare) {
-        if (!on) return@IconKey
+    IconKey(draw, name, Modifier.spot(spot).then(if (menu != null) Modifier.lent(id) else Modifier), size, k.optBoolean("on"), bare, enabled = on) {
         if (menu != null) menus.open = MenuSpec(spot.rect, items(menu, desk), key = id, glassy = !bare, face = { Glyph(draw, null, Modifier.size(size * 0.46f)) }) else k.act()?.let { desk.use(it) }
     }
 }
@@ -184,26 +174,8 @@ private fun Words(text: String, tone: Tone) { val p = LocalPalette.current; val 
     Tone.bad -> Text(text, style = t.bodyMedium, color = p.bad)
 } }
 
-/** Less, the number (which can be typed), more. All of it keeps its place whatever the number is. */
 @Composable
-private fun AmountOf(a: JSONObject, desk: Desk, size: Dp = 38.dp) {
-    val p = LocalPalette.current; val of = a.text("of"); val set = a.act("set"); val less = a.act("less"); val more = a.act("more"); val rest = LocalRest.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Side(R.drawable.ic_l_minus, "Less: $of", less, desk, size)
-        Column(Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            val now = a.text("text"); var typed by remember { mutableStateOf<TextFieldValue?>(null) }; var asked by remember { mutableStateOf(false) }
-            // the whole number is chosen when it is touched, so that typing replaces it
-            LaunchedEffect(asked) { if (asked) { delay(60); typed = typed?.let { it.copy(selection = TextRange(0, it.text.length)) } } }
-            fun done() { val t = typed?.text?.trim(); typed = null; asked = false; if (t != null && t != now && t.isNotEmpty() && set != null) desk.use(set, t) }
-            BasicTextField(typed ?: TextFieldValue(now), { if (typed != null) typed = it }, Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) { if (typed == null) { typed = TextFieldValue(now, TextRange(0, now.length)); asked = true } } else if (typed != null) done() }.semantics { contentDescription = "$of: $now ${a.text("unit")}" }, enabled = set != null, singleLine = true,
-                textStyle = MaterialTheme.typography.titleSmall.copy(color = p.fg, textAlign = TextAlign.Center), cursorBrush = SolidColor(p.accent), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { rest() }))
-            if (a.text("unit").isNotEmpty()) Text(a.text("unit"), style = MaterialTheme.typography.labelSmall, color = p.muted, maxLines = 1, softWrap = false)
-        }
-        Side(R.drawable.ic_l_plus, "More: $of", more, desk, size)
-    }
-}
-@Composable
-private fun Side(icon: Int, name: String, act: JSONObject?, desk: Desk, size: Dp) = IconKey(icon, name, Modifier.graphicsLayer { alpha = if (act != null) 1f else 0.28f }.then(if (act != null) Modifier else Modifier.semantics { disabled() }), size, bare = true, ink = LocalPalette.current.fg) { act?.let { desk.use(it) } }
+private fun AmountOf(a: JSONObject, desk: Desk, size: Dp = 38.dp) { val of = a.text("of"); val less = a.act("less"); val more = a.act("more"); val set = a.act("set"); Stepper(a.text("text"), of, "Less: $of", "More: $of", less?.let { { desk.use(it) } }, more?.let { { desk.use(it) } }, set?.let { { t -> desk.use(it, t) } }, unit = a.text("unit"), size = size) }
 
 // ---------- the one row ----------
 @Composable
