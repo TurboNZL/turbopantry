@@ -79,8 +79,21 @@ For each piece: the TypeScript writes its answers, then the Rust gives the same 
 ### Step 2: the phone app, daily use
 Shopping, Pantry, Recipes, a recipe with timers and "I cooked this", the item sheet, appearance, pairing. **Done when** the owner can shop and cook with it for a week without opening the old app.
 
+**State (2026-12-26): built, waiting for the owner's verdict.** The try-out has everything in this step and most of step 3. The core also has `app` and `screens` (`native/core/src`), and the same screens can later be drawn by the browser.
+| Checked how | What |
+|---|---|
+| `native/test/live.test.mjs` | The core against the real server with a throwaway database: pairing, the list, the pantry, an item, a recipe from writing to cooking, importing pasted text, two phones, a server that goes away, stores, duplicates, devices |
+| `native/core/tests/screens.rs` | Every action on every screen is answered; sign-in details go only to the server |
+| `native-app.yml` | The built app on an emulator (Android 16), used by tapping, with what happened checked on the server; pictures of every screen and style |
+
+**Not checked by anything:** a real phone, how it feels under a finger, real Cloudflare, the camera, a timer with the screen off, notifications in the background, choosing a photo, importing from a real website, a large pantry.
+
 ### Step 3: the phone app, everything else
 Importing and writing recipes, linking lines to items, groups, all item settings, duplicates, stores, devices, notifications, cooking in picture in picture, easy mode, the updater. **Done when** every row of the checklist is ticked for the phone. Only then ask the owner about replacing the released app.
+
+**Still to build:** easy mode, cooking in picture in picture, the app's own updates, updating the server, Instagram sign-in, guides, wallpaper, the feedback toolbar. Renaming a recipe group and a store is not in the app yet either. The rest of this step is in the try-out.
+
+**Different from the web page, on purpose:** ingredients are written as text, one on each line, as they were before the web page had two boxes. A change that could not be sent is taken back on the screen, with the reason.
 
 ### Step 4: the browser on the same core
 One piece at a time, as TurboMusic does with its ratings: first the rules as WASM, then the screens, one page at a time.

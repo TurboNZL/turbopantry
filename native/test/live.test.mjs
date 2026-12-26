@@ -105,6 +105,11 @@ test('importing pasted text, with its lines matched to the pantry', async () => 
   await p.do('link', { text: 'Look at this http://127.0.0.1:9/recipe' }); await p.rest(); w = await p.see(); assert.equal(w.screen.title, 'Import a recipe'); assert.equal(w.parts[0].tone, 'bad', 'the reason is there'); assert.ok(w.parts.some((x) => x.field?.id === 'url')); p.end();
 });
 
+test('recipes are found by an ingredient nobody opened on this phone', async () => {
+  await s.sam('POST', '/api/recipes', { title: 'Winter soup', ingredients: [{ raw: '1 swede & leek', name: 'swede & leek' }], steps: [] }); const p = await phone(); await p.act('tab', undefined, 'recipes'); const tiles = (w) => w.parts.filter((x) => x.part === 'tile').map((x) => x.title);
+  assert.deepEqual(tiles(await p.type('swede & l')), ['Winter soup']); assert.deepEqual(tiles(await p.type('no such thing')), []); assert.ok(tiles(await p.type('')).length > 1); p.end();
+});
+
 test('two phones, a lost connection and a restart', async () => {
   const p = await phone(); await p.act('set', 'notify', true); await s.alex('POST', '/api/list', { name: 'Bananas' }); await s.alex('POST', '/api/list', { name: 'Bread rolls' }); await p.do('event', { topic: 'list', by: 'Alex', seen: false }); await p.rest(); assert.equal(p.other.find((d) => d.do === 'notify').text, 'Alex added Bananas and Bread Rolls');
   let w = await p.act('tab', undefined, 'shopping'); assert.ok(w.line('Bananas')); await s.down();

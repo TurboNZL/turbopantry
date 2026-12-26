@@ -54,7 +54,7 @@ impl Topic {
 /// How to take a change back that did not get through.
 enum Back { Nothing, Stock(Vec<(i64, f64)>), Line(Entry, usize), Qty(i64, Option<f64>) }
 /// What a good answer leads to.
-enum Then { Nothing, Say(String), Undoable(String, Act), Load, Bought(Entry), FromRecipe, Cooked, Created, Saved, Photo, Import, Linked(usize), Learned, Code(String), Connect(Server), Close }
+enum Then { Nothing, Say(String), Undoable(String, Act), Load, Bought(Entry), FromRecipe, Cooked, Created, Saved, Photo, Import, Linked(usize), Learned, Code(String), Connect(Server), Close, Found(String) }
 struct Job { topics: Vec<Topic>, load: bool, back: Back, then: Then }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -80,7 +80,8 @@ pub struct Core {
     jobs: BTreeMap<u64, Job>, next: u64, again: BTreeSet<Topic>, deeds: Vec<Value>, alert: Option<String>,
     // ---- what is open
     pub(crate) stack: Vec<Place>, pub(crate) sheet: Option<Sheet>, pub(crate) sheets: u64, pub(crate) find: BTreeMap<String, (String, u32)>, pub(crate) browse: bool, pub(crate) group: Option<i64>, pub(crate) page: String,
-    pub(crate) outed: Vec<(i64, f64, f64)>, pub(crate) servings: BTreeMap<i64, f64>, pub(crate) ticked: BTreeSet<(i64, usize)>, pub(crate) cook: Cook, pub(crate) timers: Vec<Timer>, pub(crate) draft: Option<Draft>, pub(crate) drafts: u64, pub(crate) busy: String, pub(crate) wrong: String,
+    /// What the server found for the words typed: it also looks at ingredients of recipes this phone never opened.
+    pub(crate) found: (String, Vec<i64>), pub(crate) outed: Vec<(i64, f64, f64)>, pub(crate) servings: BTreeMap<i64, f64>, pub(crate) ticked: BTreeSet<(i64, usize)>, pub(crate) cook: Cook, pub(crate) timers: Vec<Timer>, pub(crate) draft: Option<Draft>, pub(crate) drafts: u64, pub(crate) busy: String, pub(crate) wrong: String,
     /// A recipe on its way out: items still to make, then the recipe itself.
     saving: Option<(Recipe, Vec<Choice>)>,
 }
@@ -161,6 +162,7 @@ impl Core {
         self.busy.clear();
         match then {
             Then::Connect(_) | Then::Import | Then::Saved | Then::Linked(_) | Then::Close | Then::Code(_) => { self.wrong = why; self.saving = None; }
+            Then::Found(_) => {} // what the phone knows is there already
             Then::Learned => self.save_on(), // a wording that could not be remembered is no reason to lose the recipe
             _ => self.say(why),
         }
@@ -310,6 +312,7 @@ impl Core {
                 self.forget(); let k = json!(s); self.server = Some(s); self.keep("server", k); self.take(Topic::Status, v); self.settings.tab = "shopping".into(); self.keep_settings(); self.listen(); self.load_all(); self.say("Connected");
             }
             Then::Close => self.close(),
+            Then::Found(q) => self.found = (q, v.as_array().into_iter().flatten().filter_map(|r| r["id"].as_i64()).collect()),
         }
     }
 
@@ -369,7 +372,7 @@ impl Core {
             "tab" => { let same = self.tab() == word; self.close(); if same || !self.stack.is_empty() { self.stack.clear(); self.left(); if same { self.browse = false; self.set_find(""); } } if !same { self.settings.tab = word.into(); self.keep_settings(); } if word == "settings" && !same { self.page_opened(); } }
             "back" => self.back(),
             "close" => self.close(),
-            "find" => { let k = self.find_key(); self.find.entry(k).or_default().0 = word.into(); }
+            "find" => { let k = self.find_key(); self.find.entry(k).or_default().0 = word.into(); if self.tab() == "recipes" { self.search(); } }
             "page" => { self.page = word.into(); self.page_opened(); }
             "link" => self.link(word),
             // ---- the shopping list
@@ -453,6 +456,10 @@ impl Core {
             "open" => self.deed(Deed::Open, json!({ "url": of })),
             _ => self.say(format!("Nothing does {name} yet")),
         }
+    }
+    fn search(&mut self) {
+        let q = self.typed().to_string(); if q.chars().count() < 2 { return; } let Some(s) = self.server.clone() else { return };
+        self.request(&s, "GET", &format!("/api/recipes?q={}", q.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>()), Value::Null, false, Job { topics: vec![], load: false, back: Back::Nothing, then: Then::Found(q) });
     }
     fn page_opened(&mut self) { match self.page.as_str() { "duplicates" => self.load(Topic::Pairs), "server" => { self.load(Topic::Devices); self.load(Topic::Status); } _ => {} } }
 

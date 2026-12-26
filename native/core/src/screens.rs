@@ -137,8 +137,8 @@ impl Core {
         let typed = self.typed().to_lowercase(); let words: Vec<&str> = typed.split_whitespace().collect();
         let mut s = Screen { title: "Recipes".into(), find: self.find_box("Search recipes"), tools: vec![menu_key(Icon::Plus, "Add a recipe", vec![item(Icon::Link2, "Import from a link or text", act("import")), item(Icon::Pencil, "Write one", act("write"))])], sections: self.state(Topic::Recipes), ..Screen::default() };
         if !self.groups.is_empty() { s.sections.push(bare("groups", vec![Part::Choices { options: self.groups.iter().map(|g| Choice { id: g.id.to_string(), label: format!("{} {}", g.name, g.count), group: String::new() }).collect(), on: self.group.iter().map(i64::to_string).collect(), act: act("group"), set: Spread::Chips }])); }
-        // ingredients are only known of recipes that were opened here; the title and tags of all
-        let hit = |r: &Summary| words.iter().all(|w| r.title.to_lowercase().contains(w) || r.tags.iter().any(|t| t.contains(w)) || self.recipe(r.id).is_some_and(|o| o.description.to_lowercase().contains(w) || o.ingredients.iter().any(|i| i.name.to_lowercase().contains(w))));
+        // what the phone knows is shown at once: titles and tags of all, ingredients of those opened here; the server knows the rest
+        let hit = |r: &Summary| (!typed.is_empty() && self.found.0 == self.typed() && self.found.1.contains(&r.id)) || words.iter().all(|w| r.title.to_lowercase().contains(w) || r.tags.iter().any(|t| t.contains(w)) || self.recipe(r.id).is_some_and(|o| o.description.to_lowercase().contains(w) || o.ingredients.iter().any(|i| i.name.to_lowercase().contains(w))));
         let some: Vec<Part> = self.recipes.iter().filter(|r| self.group.is_none_or(|g| r.group_ids.contains(&g)) && hit(r)).map(|r| self.tile(r)).collect();
         if !some.is_empty() { s.sections.push(section("recipes", "", Set::Grid, some)); }
         else if self.known.contains(&Topic::Recipes) { s.sections.push(bare("none", vec![blank(Icon::BookOpen, if self.recipes.is_empty() { "No recipes yet. Import one from a website, or write it yourself." } else { "Nothing matches that." })])); }
