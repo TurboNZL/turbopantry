@@ -83,9 +83,10 @@ async function route(path: string, m: string, req: IncomingMessage, res: ServerR
     if (db.prepare('SELECT 1 FROM trips WHERE id = ?').get(id)) { json(res, 200, { bought: 0, again: true }); return true; }
     const store = Number.isInteger(b.storeId) && db.prepare('SELECT 1 FROM stores WHERE id = ?').get(b.storeId as number) ? (b.storeId as number) : null;
     const ticks = b.ticks.filter(isObj).map((t) => ({ entryId: Number(t.entryId), group: String(t.group ?? '').slice(0, 40), at: time(t.at) })).filter((t) => Number.isInteger(t.entryId) && t.at);
-    const lines: number[] = [];
+    const lines: number[] = [], when = at < new Date().toISOString() ? at : new Date().toISOString(); // a shop without a connection arrives later than it happened
+    const date = db.prepare("UPDATE stock_log SET created_at = ? WHERE id = (SELECT MAX(id) FROM stock_log WHERE item_id = ? AND reason = 'bought')");
     atomically(db, () => {
-      for (const t of ticks) { const e = getEntry(db, t.entryId); if (e && !e.checked && !lines.includes(e.id)) { updateEntry(db, e.id, { checked: true }, user.name); lines.push(e.id); } } // gone already: somebody else got it
+      for (const t of ticks) { const e = getEntry(db, t.entryId); if (e && !e.checked && !lines.includes(e.id)) { updateEntry(db, e.id, { checked: true }, user.name); if (e.item_id) date.run(when, e.item_id); lines.push(e.id); } } // gone already: somebody else got it
       db.prepare('INSERT INTO trips (id, store_id, user, at, ticks, lines) VALUES (?, ?, ?, ?, ?, ?)').run(id, store, user.name, at, JSON.stringify(ticks.map((t) => [t.group, Date.parse(t.at!)])), JSON.stringify(lines));
     });
     hub.send('list', user.name); hub.send('items', user.name); hub.send('kitchen', user.name); json(res, 201, { bought: lines.length }); return true;

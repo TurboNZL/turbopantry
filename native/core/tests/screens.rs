@@ -12,23 +12,23 @@ fn item(id: i64, name: &str, cat: &str, qty: f64, more: Value) -> Value { let mu
 fn kept() -> Value {
     let recipe = json!({ "id": 7, "title": "Pancakes", "description": "Thin ones", "imageUrl": "/images/a.jpg", "sourceUrl": "https://example.org", "sourceName": "Example", "servings": 4, "prepMinutes": 5, "cookMinutes": 65, "totalMinutes": 70, "tags": ["sweet"], "notes": "Rest it", "groupIds": [1],
         "ingredients": [{ "raw": "2 eggs", "quantity": 2, "name": "eggs", "itemId": 1, "section": "Batter" }, { "raw": "250 g flour", "quantity": 250, "unit": "g", "name": "flour", "itemId": 2 }, { "raw": "1/0 cup milk", "quantity": null, "name": "milk", "itemId": 3 }, { "raw": "2 egg yolks", "quantity": 2, "name": "egg yolks" }], "steps": ["Beat 2 eggs for 5 minutes.", "Fry."] });
-    json!({ "server": { "url": "https://pantry.example.org", "token": "t", "access": { "id": "i", "secret": "s" } }, "user": "Sam", "settings": { "showPlaces": true },
-        "items": [item(1, "eggs", "Eggs", 6.0, json!({ "essential": true, "place": "Fridge", "aliases": ["free range eggs x"] })), item(2, "flour", "Flour & baking", 100.0, json!({ "unit": "g", "minQty": 200, "step": 50, "mode": "chunks" })), item(3, "milk", "Milk & cream", 0.0, json!({})), item(4, "odd", "No such group", 1.0, json!({}))],
+    json!({ "server": { "url": "https://pantry.example.org", "token": "t", "access": { "id": "i", "secret": "s" } }, "user": "Sam", "settings": { "store": 5 },
+        "items": [item(1, "eggs", "Eggs", 6.0, json!({ "essential": true, "place": "Fridge", "aliases": ["free range eggs x"] })), item(2, "flour", "Flour & baking", 100.0, json!({ "unit": "g", "minQty": 200, "step": 50, "mode": "chunks", "counted": true })), item(3, "milk", "Milk & cream", 0.0, json!({})), item(4, "odd", "No such group", 1.0, json!({}))],
         "list": [{ "id": 11, "itemId": 1, "name": "eggs", "qty": 6, "category": "Eggs", "step": 6, "note": "big ones" }, { "id": 12, "itemId": null, "name": "string", "qty": null, "category": "?" }],
-        "recipes": [{ "id": 7, "title": "Pancakes", "totalMinutes": 70, "servings": 4, "tags": ["sweet"], "groupIds": [1], "imageUrl": null }], "groups": [{ "id": 1, "name": "Weekend", "count": 1 }], "shops": [{ "id": 5, "name": "Corner", "order": ["Eggs"] }], "opened": [recipe] })
+        "recipes": [{ "id": 7, "title": "Pancakes", "totalMinutes": 70, "servings": 4, "tags": ["sweet"], "groupIds": [1], "imageUrl": null }], "groups": [{ "id": 1, "name": "Weekend", "count": 1 }], "shops": [{ "id": 5, "name": "Corner", "order": ["Eggs"] }], "kitchen": { "items": [{ "itemId": 1, "bought": ["2026-12-01T00:00:00Z", "2026-12-08T00:00:00Z", "2026-12-15T00:00:00Z"], "said": null, "used": null }], "trips": [] }, "opened": [recipe] })
 }
 fn core() -> Core { let mut c = Core::default(); call(&mut c, "start", json!({ "now": 1_798_000_000_000u64, "offset": 780, "kept": kept() })); c }
 fn act(c: &mut Core, a: &str, of: Value, value: Value) -> Value { call(c, "act", json!({ "act": a, "of": of, "value": value, "fields": {} })) }
 
 /// The ways to each screen there is.
 fn ways() -> Vec<Vec<(&'static str, Value, Value)>> {
-    let n = Value::Null; let tab = |t: &str| ("tab", Value::Null, json!(t)); let page = |t: &str| ("page", Value::Null, json!(t)); let r = ("recipe", json!(7), Value::Null);
+    let n = Value::Null; let tab = |t: &str| ("tab", Value::Null, json!(t)); let page = |t: &str| ("page", Value::Null, json!(t)); let r = ("recipe", json!(7), Value::Null); let set = ("settings", Value::Null, Value::Null); let do_ = |a: &'static str, of: Value| (a, of, Value::Null);
     vec![
-        vec![tab("shopping")], vec![tab("shopping"), ("find", n.clone(), json!("2 mi"))], vec![tab("shopping"), ("browse", n.clone(), n.clone())], vec![tab("shopping"), ("list", json!(1), n.clone())],
-        vec![tab("pantry")], vec![tab("pantry"), ("find", n.clone(), json!("3 cakes"))], vec![tab("pantry"), ("out", json!(1), n.clone())], vec![tab("pantry"), ("item", json!(2), n.clone())], vec![tab("pantry"), ("itemAll", json!(1), n.clone())],
-        vec![tab("recipes")], vec![tab("recipes"), ("group", n.clone(), json!("9"))], vec![tab("recipes"), ("groups", json!(7), n.clone())], vec![r.clone()], vec![r.clone(), ("servings", json!([7, 1]), n.clone()), ("timer", json!({ "label": "P", "seconds": 60 }), n.clone())], vec![r.clone(), ("cook", json!(7), n.clone())], vec![r.clone(), ("cooked", json!(7), n.clone())], vec![r, ("write", json!(7), n.clone())], vec![("write", n.clone(), n.clone())], vec![("import", n.clone(), n.clone())],
-        vec![tab("settings"), page("look")], vec![tab("settings"), page("items")], vec![tab("settings"), page("duplicates")], vec![tab("settings"), page("stores")], vec![tab("settings"), page("stores"), ("shop", json!(5), n.clone())], vec![tab("settings"), page("server")], vec![tab("settings"), page("server"), ("pairing", n.clone(), n.clone())],
-        vec![("link", n.clone(), json!(pantry_core::words::encode_pair_code(&pantry_core::words::Server { url: "https://x.org".into(), token: "t".into(), access: None })))], vec![("disconnect", n.clone(), n)],
+        vec![tab("shop")], vec![tab("shop"), ("find", n.clone(), json!("2 mi"))], vec![do_("got", json!(11))], vec![do_("got", json!(11)), do_("finish", n.clone())], vec![do_("line", json!(11))], vec![do_("line", json!(12))], vec![do_("paste", n.clone())], vec![do_("newShopSheet", n.clone())],
+        vec![tab("kitchen")], vec![tab("kitchen"), ("find", n.clone(), json!("m"))], vec![tab("kitchen"), do_("thing", json!(1))], vec![tab("kitchen"), do_("thing", json!(2))], vec![tab("kitchen"), do_("itemAll", json!(1))],
+        vec![tab("cook")], vec![tab("cook"), ("group", n.clone(), json!("9"))], vec![tab("cook"), do_("groups", json!(7))], vec![r.clone()], vec![r.clone(), ("servings", json!([7, 1]), n.clone()), do_("timer", json!({ "label": "P", "seconds": 60 }))], vec![r.clone(), do_("cook", json!(7))], vec![r.clone(), do_("toList", json!(7))], vec![r, do_("write", json!(7))], vec![do_("write", n.clone())], vec![do_("import", n.clone())],
+        vec![set.clone(), page("look")], vec![set.clone(), page("items")], vec![set.clone(), page("duplicates")], vec![set.clone(), page("stores")], vec![set.clone(), page("stores"), do_("shop", json!(5))], vec![set.clone(), page("server")], vec![set, page("server"), do_("pairing", n.clone())],
+        vec![("link", n.clone(), json!(pantry_core::words::encode_pair_code(&pantry_core::words::Server { url: "https://x.org".into(), token: "t".into(), access: None })))], vec![do_("disconnect", n)],
     ]
 }
 fn go(way: &[(&'static str, Value, Value)]) -> Core { let mut c = core(); for (a, of, v) in way { act(&mut c, a, of.clone(), v.clone()); } c }
@@ -45,8 +45,10 @@ fn every_action_on_every_screen_is_answered() {
         } }
     }
     assert!(n > 1000, "{n}");
+    // a kitchen nobody has used yet
+    let mut c = Core::default(); let mut k = kept(); for x in ["items", "list", "kitchen"] { k[x] = json!([]); } call(&mut c, "start", json!({ "kept": k })); let s = call(&mut c, "screen", json!({})).to_string(); assert!(s.contains("Often on a list") && s.contains("Paste a list"));
     // a code is only there after the server has answered
-    let mut c = go(&[("pairing", Value::Null, Value::Null)]); let r = call(&mut c, "act", json!({ "act": "makeCode", "fields": { "address": "https://x.org" } })); let id = &r["deeds"].as_array().unwrap().iter().find(|d| d["do"] == "request").unwrap()["id"]; call(&mut c, "answer", json!({ "id": id, "status": 201, "body": "{\"token\":\"new\"}" })); named(&call(&mut c, "screen", json!({})), "part", &mut parts);
+    let mut c = go(&[("pairing", Value::Null, Value::Null)]); let r = call(&mut c, "act", json!({ "act": "makeCode", "fields": { "address": "https://x.org" } })); let id = &r["deeds"].as_array().unwrap().iter().find(|d| d["do"] == "request").unwrap()["id"]; call(&mut c, "answer", json!({ "id": id, "status": 201, "body": "{\"code\":\"TP1-x\"}" })); named(&call(&mut c, "screen", json!({})), "part", &mut parts);
     assert_eq!(parts, Part::VARIANTS.iter().map(|x| x.to_string()).collect(), "a part nobody uses, or one that was not tried");
 }
 #[test]
@@ -57,9 +59,16 @@ fn secrets_go_to_the_server_and_nowhere_else() {
 /// What was shown stays when the server sends something else than data: a sign-in page, for example.
 #[test]
 fn an_answer_that_is_not_ours() {
-    let mut c = Core::default(); let r = call(&mut c, "start", json!({ "kept": kept() })); act(&mut c, "tab", Value::Null, json!("shopping"));
+    let mut c = Core::default(); let r = call(&mut c, "start", json!({ "kept": kept() })); act(&mut c, "tab", Value::Null, json!("shop"));
     for d in r["deeds"].as_array().unwrap().iter().filter(|d| d["do"] == "request") { let r = call(&mut c, "answer", json!({ "id": d["id"], "status": 302, "body": "<html>" })); assert_eq!(r["deeds"], json!([])); }
     let s = call(&mut c, "screen", json!({})).to_string(); assert!(s.contains("Cloudflare Access did not let this device in") && s.contains("Eggs"));
+}
+/// A phone that was paired before its server knew about the kitchen is told what to do, and goes on by itself after the update.
+#[test]
+fn a_server_from_before() {
+    let mut c = Core::default(); let r = call(&mut c, "start", json!({ "kept": kept() })); let health = |r: &Value| r["deeds"].as_array().unwrap().iter().find(|d| d["url"].as_str().is_some_and(|u| u.ends_with("/health"))).unwrap()["id"].clone();
+    call(&mut c, "answer", json!({ "id": health(&r), "status": 200, "body": "{\"name\":\"TurboPantry\"}" })); assert!(call(&mut c, "screen", json!({})).to_string().contains("Update your server"));
+    let r = call(&mut c, "wake", json!({})); call(&mut c, "answer", json!({ "id": health(&r), "status": 200, "body": "{\"name\":\"TurboPantry\",\"features\":[\"kitchen\"]}" })); assert_eq!(call(&mut c, "screen", json!({}))["screen"]["title"], "Shop");
 }
 #[test]
 fn an_unreadable_question_does_no_harm() { let mut c = core(); for (n, a) in [("act", "{"), ("answer", "[]"), ("nothing", "{}"), ("start", "{\"kept\":{\"items\":7}}")] { c.call(n, a); } assert!(c.call("screen", "").contains("key")); }

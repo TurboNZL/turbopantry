@@ -21,6 +21,8 @@ pub struct Screen {
     /// Over the whole screen, without the dock, and the screen stays on.
     #[serde(skip_serializing_if = "is_false")] pub full: bool,
     #[serde(skip_serializing_if = "Option::is_none")] pub find: Option<Find>,
+    /// Beside the title, at the end of its line.
+    #[serde(skip_serializing_if = "Vec::is_empty")] pub by_title: Vec<Key>,
     /// Keys at the end of the bar.
     #[serde(skip_serializing_if = "Vec::is_empty")] pub tools: Vec<Key>,
     /// Places within the page; using one sends `go` with its id.
@@ -64,9 +66,9 @@ pub struct Input { pub id: String, pub label: String, pub text: String, pub line
 pub struct Choice { pub id: String, pub label: String, #[serde(skip_serializing_if = "String::is_empty")] pub group: String }
 #[derive(Clone, Debug, Serialize)]
 pub struct Button { pub label: String, pub tone: Tone, pub enabled: bool, #[serde(skip_serializing_if = "Option::is_none")] pub icon: Option<Icon>, #[serde(skip_serializing_if = "Option::is_none")] pub act: Option<Act> }
-/// A button with only an icon. With a `menu` it opens that. `on`: the icon is filled in.
+/// A button with only an icon. With a `menu` it opens that. `on`: the icon is filled in. `word`: written beside the icon.
 #[derive(Clone, Debug, Serialize)]
-pub struct Key { pub icon: Icon, pub label: String, #[serde(skip_serializing_if = "is_false")] pub on: bool, pub enabled: bool, #[serde(skip_serializing_if = "is_false")] pub bad: bool, #[serde(skip_serializing_if = "Option::is_none")] pub act: Option<Act>, #[serde(skip_serializing_if = "Vec::is_empty")] pub menu: Vec<MenuItem> }
+pub struct Key { pub icon: Icon, pub label: String, #[serde(skip_serializing_if = "String::is_empty")] pub word: String, #[serde(skip_serializing_if = "is_false")] pub on: bool, pub enabled: bool, #[serde(skip_serializing_if = "is_false")] pub bad: bool, #[serde(skip_serializing_if = "Option::is_none")] pub act: Option<Act>, #[serde(skip_serializing_if = "Vec::is_empty")] pub menu: Vec<MenuItem> }
 #[derive(Clone, Debug, Serialize)]
 pub struct MenuItem { pub label: String, pub act: Act, #[serde(skip_serializing_if = "Option::is_none")] pub icon: Option<Icon>, #[serde(skip_serializing_if = "is_false")] pub on: bool, #[serde(skip_serializing_if = "is_false")] pub bad: bool, /** a line above it */ #[serde(skip_serializing_if = "is_false")] pub group: bool }
 /// A number to change: less, more, or typed (`set` with the text). A side with no action is at its end.
@@ -89,8 +91,8 @@ pub struct Line {
     #[serde(skip_serializing_if = "is_false")] pub dim: bool,
     /// Can be ticked, and whether it is.
     #[serde(skip_serializing_if = "Option::is_none")] pub ticked: Option<bool>,
-    /// Using it ticks it and takes it away: the painter shows that before it sends the action.
-    #[serde(skip_serializing_if = "is_false")] pub leaves: bool,
+    /// The mark is a guess: drawn as a ring instead of a full dot.
+    #[serde(skip_serializing_if = "is_false")] pub guess: bool,
     /// May take more than one line.
     #[serde(skip_serializing_if = "is_false")] pub long: bool,
     #[serde(skip_serializing_if = "Option::is_none")] pub act: Option<Act>,
@@ -113,7 +115,7 @@ names! {
     Spread { Chips, Pill }
     Typing { Words, Title, Number, Address, Secret, Code }
     /// Lucide's names.
-    Icon { BookOpen, Package, ShoppingCart, Settings, Plus, Trash2, PackageX, Undo2, Check, Pin, Pencil, SlidersHorizontal, Store, ListChecks, Clock, Users, ExternalLink, FolderPlus, Link2, ChefHat, Timer, Pause, Play, X, Ellipsis, PackagePlus, PackageMinus, Equal, ArrowUp, ArrowDown, Copy, ScanLine, Smartphone, Merge, Camera, Bell }
+    Icon { BookOpen, Package, ShoppingCart, Settings, Plus, Trash2, PackageX, Undo2, Check, Pin, Pencil, SlidersHorizontal, Store, ListChecks, Clock, Users, ExternalLink, FolderPlus, Link2, ChefHat, Timer, Pause, Play, X, Ellipsis, PackagePlus, PackageMinus, Equal, ArrowUp, ArrowDown, Copy, ScanLine, Smartphone, Merge, Camera, Bell, Refrigerator, ClipboardList }
 }
 
 #[derive(Clone, Debug, Serialize, VariantNames)]
@@ -129,8 +131,6 @@ pub enum Part {
     Buttons { buttons: Vec<Button> },
     Field { field: Input },
     Line(Box<Line>),
-    /// Places to go or answers to give, each with a line about it.
-    Link { title: String, note: String, icon: Icon, act: Act },
     /// Something with a picture, beside others like it.
     Tile { id: String, title: String, note: String, picture: String, act: Act, #[serde(skip_serializing_if = "Vec::is_empty")] menu: Vec<MenuItem> },
     Picture { url: String },
@@ -158,9 +158,10 @@ impl Button {
     pub fn icon(mut self, i: Icon) -> Button { self.icon = Some(i); self }
     pub fn part(self) -> Part { Part::Buttons { buttons: vec![self] } }
 }
-pub fn key(icon: Icon, label: impl Into<String>, a: Act) -> Key { Key { icon, label: label.into(), on: false, enabled: true, bad: false, act: Some(a), menu: vec![] } }
-pub fn menu_key(icon: Icon, label: &str, menu: Vec<MenuItem>) -> Key { Key { icon, label: label.into(), on: false, enabled: true, bad: false, act: None, menu } }
+pub fn key(icon: Icon, label: impl Into<String>, a: Act) -> Key { Key { icon, label: label.into(), word: String::new(), on: false, enabled: true, bad: false, act: Some(a), menu: vec![] } }
+pub fn menu_key(icon: Icon, label: &str, menu: Vec<MenuItem>) -> Key { Key { icon, label: label.into(), word: String::new(), on: false, enabled: true, bad: false, act: None, menu } }
 impl Key {
+    pub fn word(mut self, w: &str) -> Key { self.word = w.into(); self }
     pub fn when(mut self, on: bool) -> Key { self.enabled = on; self }
     pub fn lit(mut self, on: bool) -> Key { self.on = on; self }
     pub fn bad(mut self) -> Key { self.bad = true; self }

@@ -5,6 +5,7 @@ pub mod amounts;
 pub mod app;
 mod groups;
 pub mod kitchen;
+mod home;
 pub mod items;
 pub mod links;
 pub mod method;

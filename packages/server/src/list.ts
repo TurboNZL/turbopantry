@@ -75,7 +75,7 @@ function stockAmount(entry: Row, item: Item): number {
 
 const noteBought = (db: Db, itemId: number, reason: 'bought' | 'untick', user: string) => db.prepare('INSERT INTO stock_log (item_id, delta, reason, user) VALUES (?, 0, ?, ?)').run(itemId, reason, user);
 
-export interface EntryPatch { qty?: number | null; note?: string; checked?: boolean }
+export interface EntryPatch { qty?: number | null; unit?: string | null; note?: string; checked?: boolean }
 
 /**
  * Edits a line. Ticking it puts what was bought into stock right away (and says how much); unticking takes exactly that back out. So the
@@ -86,8 +86,8 @@ export function updateEntry(db: Db, id: number, patch: EntryPatch, user: string)
   if (!cur) return null;
   let stock: { itemId: number; delta: number } | null = null;
   atomically(db, () => {
-    if (patch.qty !== undefined || patch.note !== undefined) {
-      db.prepare('UPDATE list_items SET qty = ?, note = ? WHERE id = ?').run(patch.qty === undefined ? cur.qty : patch.qty, (patch.note ?? cur.note).slice(0, 200), id);
+    if (patch.qty !== undefined || patch.note !== undefined || patch.unit !== undefined) {
+      db.prepare('UPDATE list_items SET qty = ?, unit = ?, note = ? WHERE id = ?').run(patch.qty === undefined ? cur.qty : patch.qty, patch.unit === undefined ? cur.unit : patch.unit, (patch.note ?? cur.note).slice(0, 200), id);
     }
     if (patch.checked !== undefined && patch.checked !== !!cur.checked) {
       const now = getEntry(db, id)!;

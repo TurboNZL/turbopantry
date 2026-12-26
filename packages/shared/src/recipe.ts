@@ -49,6 +49,8 @@ export interface RecipeSummary {
   updatedAt: string;
   /** The recipe groups (collections) it is in. */
   groupIds?: number[];
+  /** The pantry item of each ingredient line (0 = not linked): enough to say what is missing without fetching the recipe. */
+  itemIds?: number[];
 }
 
 export interface RecipeGroup { id: number; name: string; count: number }

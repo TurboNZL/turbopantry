@@ -44,3 +44,16 @@ fn plain(c: char) -> (char, u32) {
     for (set, base) in T { if let Some(i) = set.chars().position(|x| x == c) { return (*base, i as u32 + if set.chars().count() == 1 { 9 } else { 1 }); } }
     (c, 0)
 }
+
+/// "2026-12-25T04:00:00.000Z" in milliseconds since 1970 (Howard Hinnant's civil calendar).
+pub(crate) fn millis(iso: &str) -> Option<f64> {
+    let n = |a: usize, b: usize| iso.get(a..b)?.parse::<i64>().ok(); let (y, m, d) = (n(0, 4)?, n(5, 7)?, n(8, 10)?); if !(1..=12).contains(&m) { return None; }
+    let yy = if m <= 2 { y - 1 } else { y }; let era = yy.div_euclid(400); let yoe = yy - era * 400; let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1; let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
+    Some(((days * 24 + n(11, 13).unwrap_or(0)) * 60 + n(14, 16).unwrap_or(0)) as f64 * 60_000.0 + n(17, 19).unwrap_or(0) as f64 * 1000.0 + n(20, 23).unwrap_or(0) as f64)
+}
+/// The other way round.
+pub(crate) fn iso(ms: f64) -> String { let (y, m, d) = civil((ms / 86_400_000.0).floor() as i64); let r = ms.rem_euclid(86_400_000.0) as i64; format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{:03}Z", r / 3_600_000, r / 60_000 % 60, r / 1000 % 60, r % 1000) }
+/// Year, month and day of a number of days since 1970.
+pub(crate) fn civil(days: i64) -> (i64, i64, i64) { let z = days + 719_468; let era = z.div_euclid(146_097); let doe = z - era * 146_097; let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365; let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); let mp = (5 * doy + 2) / 153; let m = if mp < 10 { mp + 3 } else { mp - 9 }; (yoe + era * 400 + i64::from(m <= 2), m, doy - (153 * mp + 2) / 5 + 1) }
+#[cfg(test)]
+mod tests { #[test] fn moments() { for t in ["1970-01-01T00:00:00.000Z", "2024-02-29T23:59:59.999Z", "2026-12-25T04:05:06.789Z", "2000-03-01T00:00:00.000Z"] { assert_eq!(super::iso(super::millis(t).unwrap()), t); } assert_eq!(super::millis("2026-12-25T04:00:00Z"), Some(1_798_171_200_000.0)); assert_eq!(super::millis("soon"), None); } }

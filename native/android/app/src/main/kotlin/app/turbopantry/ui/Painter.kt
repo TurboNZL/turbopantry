@@ -4,7 +4,6 @@
 // Kinds.kt have no else on purpose: a part the core has and this cannot draw does not compile.
 package app.turbopantry.ui
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -81,7 +80,7 @@ fun Page(m: Model, s: JSONObject, desk: Desk, room: PaddingValues) {
             var n = 0; places.clear()
             fun whole(key: String, top: Dp, draw: @Composable LazyGridItemScope.() -> Unit) { n++; item(key, { GridItemSpan(maxLineSpan) }) { Box(Modifier.animateItem().padding(top = top)) { draw() } } }
             val pages = s.optJSONArray("parts_of").objects()
-            if (s.act("back") == null && s.text("title").isNotEmpty()) whole("title", 0.dp) { Text(s.text("title"), Modifier.padding(start = 4.dp, bottom = 2.dp).semantics { heading() }, style = MaterialTheme.typography.headlineMedium) }
+            if (s.act("back") == null && s.text("title").isNotEmpty()) whole("title", 0.dp) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text(s.text("title"), Modifier.weight(1f).padding(start = 4.dp, bottom = 2.dp).semantics { heading() }, style = MaterialTheme.typography.headlineMedium); for (k in s.optJSONArray("by_title").objects()) KeyOf(k, desk, 44.dp) } }
             if (pages.isNotEmpty()) whole("pages", 4.dp) { val along = rememberScrollState(); val nth = pages.indexOfFirst { it.text("id") == at }
                 LaunchedEffect(nth, along.maxValue) { if (along.maxValue in 1..<Int.MAX_VALUE && pages.size > 1) along.animateScrollTo(along.maxValue * nth.coerceAtLeast(0) / (pages.size - 1)) } // the chosen one is in sight
                 Row(Modifier.horizontalScroll(along), horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (o in pages) Chip(o.text("label"), o.text("id") == at) { s.act("go")?.let { desk.use(it, o.text("id")) } } } }
@@ -151,6 +150,8 @@ fun icon(name: String): Int? = if (name.isEmpty()) null else when (IconName.valu
     IconName.merge -> R.drawable.ic_l_merge
     IconName.camera -> R.drawable.ic_l_camera
     IconName.bell -> R.drawable.ic_l_bell
+    IconName.refrigerator -> R.drawable.ic_l_refrigerator
+    IconName.clipboardList -> R.drawable.ic_l_clipboard_list
 }
 @Composable
 private fun colour(mark: String): Color? { val p = LocalPalette.current; return when (MarkKind.valueOf(mark)) { MarkKind.none -> null; MarkKind.good -> p.good; MarkKind.warn -> p.warn; MarkKind.bad -> p.bad; MarkKind.accent -> p.accent } }
@@ -166,7 +167,8 @@ private fun items(menu: JSONArray?, desk: Desk) = menu.objects().map { i -> Menu
 @Composable
 fun KeyOf(k: JSONObject, desk: Desk, size: Dp = 40.dp, bare: Boolean = false) {
     val menus = LocalMenus.current; val spot = remember { Spot() }; val on = k.optBoolean("enabled"); val name = k.text("label"); val draw = icon(k.text("icon")) ?: return; val id = "key:$name"
-    val menu = k.optJSONArray("menu")
+    val menu = k.optJSONArray("menu"); val word = k.text("word")
+    if (word.isNotEmpty()) { Box(Modifier.spot(spot).semantics { contentDescription = "$name $word" }) { Chip(word, k.optBoolean("on"), leading = { Glyph(draw, null, Modifier.size(17.dp)) }) { if (menu != null) menus.open = MenuSpec(spot.rect, items(menu, desk), name) else k.act()?.let { desk.use(it) } } }; return }
     IconKey(draw, name, Modifier.spot(spot).then(if (menu != null) Modifier.lent(id) else Modifier).graphicsLayer { alpha = if (on) 1f else 0.28f }.then(if (on) Modifier else Modifier.semantics { disabled() }), size, k.optBoolean("on"), bare) {
         if (!on) return@IconKey
         if (menu != null) menus.open = MenuSpec(spot.rect, items(menu, desk), key = id, glassy = !bare, face = { Glyph(draw, null, Modifier.size(size * 0.46f)) }) else k.act()?.let { desk.use(it) }
@@ -208,29 +210,26 @@ private fun Side(icon: Int, name: String, act: JSONObject?, desk: Desk, size: Dp
 fun LineRow(l: JSONObject, desk: Desk, edge: Edge?) {
     val p = LocalPalette.current; val look = LocalLook.current; val t = MaterialTheme.typography; val menus = LocalMenus.current; val haptic = LocalHapticFeedback.current; val source = remember { MutableInteractionSource() }
     val act = l.act(); val menu = l.optJSONArray("menu"); val mark = colour(l.text("mark")); val ticked = if (l.has("ticked")) l.optBoolean("ticked") else null; val long = l.optBoolean("long")
-    // ticked first, and then it goes: the tap is answered at once, and the line leaves after it has been seen
-    var leaving by remember { mutableStateOf(false) }
-    LaunchedEffect(leaving) { if (leaving && act != null) { delay(320); desk.use(act); delay(900); leaving = false } }
     val finger = remember { Finger() }; var corner by remember { mutableStateOf(Offset.Zero) }; val drop = with(LocalDensity.current) { 21.dp.toPx() }
     val inner = if (look.grouped) 6.dp else minOf(look.card, 5.dp); val shape = if (edge == null) RoundedCornerShape(minOf(look.card, 12.dp)) else { val a = if (edge.first) look.card else inner; val b = if (edge.last) look.card else inner; RoundedCornerShape(a, a, b, b) }
-    val faded by animateFloatAsState(if (l.optBoolean("dim") || leaving) 0.5f else 1f, label = "dim"); val good by animateColorAsState(if (leaving) p.good.copy(alpha = 0.16f) else Color.Transparent, label = "good")
-    val struck = if (leaving || ticked == true) TextDecoration.LineThrough else null
+    val faded by animateFloatAsState(if (l.optBoolean("dim")) 0.5f else 1f, label = "dim")
+    val struck = if (ticked == true) TextDecoration.LineThrough else null
     val hold: (() -> Unit)? = if (menu == null) null else ({ haptic.performHapticFeedback(HapticFeedbackType.LongPress); menus.open = MenuSpec(Rect(corner + finger.at, drop), items(menu, desk), l.text("title")) })
-    Row(Modifier.fillMaxWidth().onGloballyPositioned { corner = it.positionInRoot() }.follow(finger).then(if (edge != null) Modifier.squeeze(source, 0.985f).card(shape) else Modifier).clip(shape).background(good)
-        .then(if (act != null || hold != null) Modifier.combinedClickable(source, LocalIndication.current, enabled = !leaving, onLongClick = hold, onClick = { if (act != null) { if (l.optBoolean("leaves")) { haptic.performHapticFeedback(HapticFeedbackType.Confirm); leaving = true } else desk.use(act) } }) else Modifier)
+    Row(Modifier.fillMaxWidth().onGloballyPositioned { corner = it.positionInRoot() }.follow(finger).then(if (edge != null) Modifier.squeeze(source, 0.985f).card(shape) else Modifier).clip(shape)
+        .then(if (act != null || hold != null) Modifier.combinedClickable(source, LocalIndication.current, onLongClick = hold, onClick = { if (act != null) { if (ticked == false) haptic.performHapticFeedback(HapticFeedbackType.Confirm); desk.use(act) } }) else Modifier)
         .heightIn(min = if (edge != null) 52.dp else 46.dp).padding(start = if (edge != null) 14.dp else 2.dp, end = 4.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         if (ticked != null) { Box(Modifier.semantics { stateDescription = if (ticked) "ticked" else "not ticked" }) { Mark(ticked) }; Spacer(Modifier.width(12.dp)) }
-        else if (leaving) { Glyph(R.drawable.ic_l_check, null, Modifier.size(20.dp), p.good); Spacer(Modifier.width(10.dp)) }
         val value = l.text("value"); val note = l.text("note")
-        if (mark != null && ticked == null && note.isNotEmpty()) { Box(Modifier.size(9.dp).clip(CircleShape).background(mark)); Spacer(Modifier.width(11.dp)) }
-        icon(l.text("icon"))?.let { Glyph(it, null, Modifier.size(18.dp), if (note.isEmpty() && mark != null) mark else p.accent); Spacer(Modifier.width(10.dp)) }
+        // a full dot is known, a ring is a guess
+        if (mark != null && l.text("mark") != MarkKind.accent.name) { Box(Modifier.size(10.dp).then(if (l.optBoolean("guess")) Modifier.border(2.dp, mark, CircleShape) else Modifier.clip(CircleShape).background(mark))); Spacer(Modifier.width(12.dp)) }
+        icon(l.text("icon"))?.let { Glyph(it, null, Modifier.size(18.dp), p.accent); Spacer(Modifier.width(10.dp)) }
         val lead = l.text("lead")
         Column(Modifier.weight(1f).graphicsLayer { alpha = faded }.padding(vertical = if (long) 8.dp else 2.dp)) {
             Text(buildAnnotatedString { if (lead.isNotEmpty()) { withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(lead) }; append(" ") }; append(l.text("title")); if (long && note.isNotEmpty() && ticked != null) withStyle(SpanStyle(color = p.muted)) { append(", $note") } }, style = t.bodyLarge, fontWeight = if (long) null else FontWeight.Medium, textDecoration = struck, maxLines = if (long) 6 else if (l.has("amount")) 2 else 1, overflow = TextOverflow.Ellipsis)
             if (note.isNotEmpty() && !(long && ticked != null)) Text(note, style = t.bodySmall, color = p.muted, maxLines = if (long) 3 else 1, overflow = TextOverflow.Ellipsis)
         }
-        if (value.isNotEmpty()) Text(value, Modifier.padding(horizontal = 10.dp), style = t.labelLarge, color = if (note.isEmpty()) mark ?: p.muted else p.muted, maxLines = 1)
-        if (!leaving) { l.optJSONObject("amount")?.let { AmountOf(it, desk) }; for (k in l.optJSONArray("keys").objects()) KeyOf(k, desk, bare = true) }
+        if (value.isNotEmpty()) Text(value, Modifier.padding(horizontal = 10.dp), style = t.labelLarge, color = if (l.text("mark") == MarkKind.accent.name) p.accent else p.muted, maxLines = 1)
+        l.optJSONObject("amount")?.let { AmountOf(it, desk) }; for (k in l.optJSONArray("keys").objects()) KeyOf(k, desk, bare = true)
     }
 }
 
@@ -275,7 +274,6 @@ private fun ColumnScope.PartOf(m: Model, p: JSONObject, desk: Desk) {
         PartKind.buttons -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { for (b in p.optJSONArray("buttons").objects()) { val i = icon(b.text("icon")); if (i != null && b.text("tone") == Tone.plain.name && b.optBoolean("enabled")) Chip(b.text("label"), false, leading = { Glyph(i, null, Modifier.size(16.dp)) }) { b.act()?.let { desk.use(it) } } else Press(b, desk) } }
         PartKind.field -> Typed(p.getJSONObject("field"), desk)
         PartKind.line -> LineRow(p, desk, null)
-        PartKind.link -> Row(Modifier.fillMaxWidth().card().clip(RoundedCornerShape(LocalLook.current.card)).clickable { use(null) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) { icon(p.text("icon"))?.let { Glyph(it, null, Modifier.size(24.dp), LocalPalette.current.accent) }; Column { Text(p.text("title"), style = MaterialTheme.typography.titleSmall); Small(p.text("note")) } }
         PartKind.tile -> TileOf(p, desk)
         PartKind.picture -> Photo(p.text("url"), Modifier.fillMaxWidth().aspectRatio(16 / 10f).clip(RoundedCornerShape(LocalLook.current.card)))
         PartKind.step -> StepOf(p, desk)

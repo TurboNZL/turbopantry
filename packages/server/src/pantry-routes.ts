@@ -119,6 +119,7 @@ async function route(path: string, m: string, req: IncomingMessage, res: ServerR
       if (!isObj(body)) { bad(res, 'Send the changes as a JSON object.'); return true; }
       const patch: EntryPatch = {};
       if ('qty' in body) { if (body.qty !== null && !(typeof body.qty === 'number' && Number.isFinite(body.qty) && body.qty >= 0 && body.qty <= 1e7)) { bad(res, 'qty must be a number or null.'); return true; } patch.qty = body.qty as number | null; }
+      if (body.unit === null || typeof body.unit === 'string') patch.unit = typeof body.unit === 'string' ? body.unit.trim().slice(0, 20) || null : null;
       if (typeof body.note === 'string') patch.note = body.note;
       if (typeof body.checked === 'boolean') patch.checked = body.checked;
       const r = updateEntry(db, id, patch, user.name);

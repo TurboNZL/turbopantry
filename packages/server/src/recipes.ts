@@ -75,7 +75,8 @@ export function listRecipes(db: Db, q = ''): RecipeSummary[] {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
   const where = words.map(() => `search_text LIKE ? ESCAPE '\\'`).join(' AND ');
   const args = words.map((w) => `%${w.replace(/[\\%_]/g, '\\$&')}%`);
-  const rows = db.prepare(`SELECT id, title, image_url, total_minutes, prep_minutes, cook_minutes, servings, tags, updated_at FROM recipes ${where ? `WHERE ${where}` : ''} ORDER BY updated_at DESC, id DESC LIMIT 500`).all(...args) as
-    { id: number; title: string; image_url: string | null; total_minutes: number | null; prep_minutes: number | null; cook_minutes: number | null; servings: number | null; tags: string; updated_at: string }[];
-  return rows.map((r) => ({ id: r.id, title: r.title, imageUrl: r.image_url, totalMinutes: r.total_minutes ?? (r.prep_minutes !== null || r.cook_minutes !== null ? (r.prep_minutes ?? 0) + (r.cook_minutes ?? 0) : null), servings: r.servings, tags: JSON.parse(r.tags) as string[], updatedAt: r.updated_at }));
+  const rows = db.prepare(`SELECT id, title, image_url, total_minutes, prep_minutes, cook_minutes, servings, tags, ingredients, updated_at FROM recipes ${where ? `WHERE ${where}` : ''} ORDER BY updated_at DESC, id DESC LIMIT 500`).all(...args) as
+    { id: number; title: string; image_url: string | null; total_minutes: number | null; prep_minutes: number | null; cook_minutes: number | null; servings: number | null; tags: string; ingredients: string; updated_at: string }[];
+  return rows.map((r) => ({ id: r.id, title: r.title, imageUrl: r.image_url, totalMinutes: r.total_minutes ?? (r.prep_minutes !== null || r.cook_minutes !== null ? (r.prep_minutes ?? 0) + (r.cook_minutes ?? 0) : null), servings: r.servings, tags: JSON.parse(r.tags) as string[], updatedAt: r.updated_at,
+    itemIds: (JSON.parse(r.ingredients) as Ingredient[]).map((i) => i.itemId ?? 0) }));
 }
