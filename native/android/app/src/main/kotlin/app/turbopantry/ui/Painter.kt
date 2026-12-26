@@ -294,7 +294,7 @@ private fun StepOf(s: JSONObject, desk: Desk) {
         else if (x.optBoolean("bold")) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(x.text("text")) } else append(x.text("text")) } }
     val box = if (act == null) Modifier else Modifier.card(shape).clip(shape).then(if (now) Modifier.border(2.dp, p.accent, shape) else Modifier).clickable { desk.use(act) }.padding(16.dp)
     Row(Modifier.fillMaxWidth().then(box), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.padding(top = 1.dp).size(if (act != null) 34.dp else 26.dp).clip(CircleShape).background(if (done) p.good else p.accent), contentAlignment = Alignment.Center) { if (done) Glyph(R.drawable.ic_l_check, "Done", Modifier.size(18.dp), p.bg) else Text("${s.optInt("number")}", color = p.accentInk, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold) }
+        Box(Modifier.padding(top = 1.dp).size(if (act != null) 34.dp else 26.dp).clip(CircleShape).background(if (done) p.good else p.accent), contentAlignment = Alignment.Center) { if (done) Glyph(R.drawable.ic_l_check, "Step ${s.optInt("number")}, finished", Modifier.size(18.dp), p.bg) else Text("${s.optInt("number")}", color = p.accentInk, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold) }
         Text(body, Modifier.weight(1f).graphicsLayer { alpha = if (done) 0.5f else 1f }, style = style)
     }
 }

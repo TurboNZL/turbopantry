@@ -1,7 +1,7 @@
 //! What is on each screen, in which order and in which words. Reads the state in app.rs and changes nothing.
 use crate::amounts::{display_amount, format_quantity, format_stock, ingredients_to_block, pretty_stock, unit_label, unscalable_lines, UnitMode};
 use crate::app::{OLD, UPDATE, Core, Draft, ItemForm, Place, Sheet, Timer, Topic};
-use crate::items::{match_items, parse_quick_add, search_items, sort_names, title_case, CountMode, Item, MatchKind, GROUP_SECTIONS, PLACES};
+use crate::items::{item_key, match_items, parse_quick_add, search_items, sort_names, title_case, CountMode, Item, MatchKind, GROUP_SECTIONS, PLACES};
 use crate::links::{self, Choice as Link};
 use crate::method::{find_times, highlight_step};
 use crate::model::{Entry, Recipe, Summary};
@@ -70,12 +70,8 @@ impl Core {
         let typed = self.typed(); let gear = key(Icon::Settings, "Settings", act("settings")); let mut s = Screen { title: "Shop".into(), find: self.find_box("Milk, 750 g chicken…"), tools: vec![gear], ..Screen::default() };
         if !typed.is_empty() { s.sections = vec![section("offers", "", Set::Lines, self.offers())]; return s; }
         s.sections = self.state(Topic::List); let known = self.known.contains(&Topic::List) && self.known.contains(&Topic::Items);
-        if known && self.list.is_empty() && self.facts_none() {
-            s.sections.push(section("often", "Often on a list", Set::Bare, vec![Part::Buttons { buttons: OFTEN.iter().map(|n| button(*n, act("often").of(*n)).icon(Icon::Plus)).collect() }]));
-            s.sections.push(section("bring", "Or bring something along", Set::Lines, vec![Line { id: "paste".into(), icon: Some(Icon::ClipboardList), title: "Paste a list".into(), act: Some(act("paste")), ..Line::default() }.into(), Line { id: "import".into(), icon: Some(Icon::Link2), title: "Import a recipe".into(), act: Some(act("import")), ..Line::default() }.into()])); return s;
-        }
         let mut shops = vec![choice("Usual order", self.shop().is_none(), act("store"))]; shops.extend(self.shops.iter().map(|x| choice(&x.name, self.settings.store == Some(x.id), act("store").of(x.id)))); shops.push(item(Icon::Plus, "Another shop", act("newShopSheet")).apart());
-        s.by_title = vec![menu_key(Icon::Store, "Where are you?", shops).word(self.shop().map_or("Any shop", |x| &x.name))];
+        if !self.list.is_empty() || !self.shops.is_empty() { s.by_title = vec![menu_key(Icon::Store, "Where are you?", shops).word(self.shop().map_or("Any shop", |x| &x.name))]; }
         let (got, open): (Vec<&Entry>, Vec<&Entry>) = self.list.iter().partition(|e| self.in_trolley(e.id)); let soon = self.soon();
         if got.is_empty() && !soon.is_empty() { s.sections.push(section("soon", "Probably need soon", Set::Bare, vec![Part::Buttons { buttons: soon.iter().map(|i| button(i.title(), act("add").of(i.id)).icon(Icon::Plus)).collect() }])); }
         // in the order of the shop; what stands in the same part of it is one card, and a part that is reached twice comes twice
@@ -83,12 +79,14 @@ impl Core {
         for g in self.plan().order { let (mine, rest): (Vec<_>, Vec<_>) = left.into_iter().partition(|e| e.category == g); left = rest; if mine.is_empty() { continue; } let a = walk::area(&g); let new: Vec<Part> = mine.into_iter().map(|e| self.entry(e).into()).collect(); match parts.last_mut() { Some(p) if p.0 == a => p.1.extend(new), _ => parts.push((a, new)) } }
         if !left.is_empty() { parts.push(("Other", left.into_iter().map(|e| self.entry(e).into()).collect())); }
         s.sections.extend(parts.into_iter().enumerate().map(|(n, (a, p))| section(format!("{a} {n}"), a, Set::Lines, p)));
-        if self.list.is_empty() && known { s.sections.push(bare("none", vec![blank(Icon::ShoppingCart, "Nothing to buy.")])); }
+        // until something was bought for the first time: what most lists start with, and other ways to fill one
+        let new = known && self.known_of.iter().all(|k| k.bought.is_empty() && k.said.is_none()) && self.unsent.is_empty() && got.is_empty();
+        if new { let left: Vec<Button> = OFTEN.iter().filter(|n| !self.list.iter().any(|e| item_key(&e.name) == item_key(n))).map(|n| button(*n, act("often").of(*n)).icon(Icon::Plus)).collect(); if !left.is_empty() { s.sections.push(section("often", "Often on a list", Set::Bare, vec![Part::Buttons { buttons: left }])); }
+            s.sections.push(section("bring", "Or bring something along", Set::Lines, vec![Line { id: "paste".into(), icon: Some(Icon::ClipboardList), title: "Paste a list".into(), act: Some(act("paste")), ..Line::default() }.into(), Line { id: "import".into(), icon: Some(Icon::Link2), title: "Import a recipe".into(), act: Some(act("import")), ..Line::default() }.into()])); }
+        if self.list.is_empty() && known && !new { s.sections.push(bare("none", vec![blank(Icon::ShoppingCart, "Nothing to buy.")])); }
         if !got.is_empty() { s.sections.push(section("trolley", "In the trolley", Set::Lines, got.iter().map(|e| self.entry(e).into()).collect())); s.foot = vec![button(format!("Done shopping · {} of {}", got.len(), self.list.len()), act("finish")).strong()]; }
         s
     }
-    /// Nobody has bought or said anything yet: the first start.
-    fn facts_none(&self) -> bool { self.items.is_empty() }
     fn entry(&self, e: &Entry) -> Line {
         let title = title_case(&e.name); let on = self.in_trolley(e.id); let from = e.recipe_id.and_then(|r| self.recipes.iter().find(|x| x.id == r)).map(|r| r.title.clone());
         Line { id: format!("entry {}", e.id), value: Core::much(e), ticked: Some(on), dim: on, note: [from, (!e.note.is_empty()).then(|| e.note.clone())].into_iter().flatten().collect::<Vec<_>>().join(" · "), act: Some(act("got").of(e.id)), keys: vec![key(Icon::Ellipsis, format!("More for {title}"), act("line").of(e.id))], title, ..Line::default() }
