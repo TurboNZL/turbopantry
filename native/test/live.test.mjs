@@ -42,7 +42,7 @@ const plain = (j) => { for (const t of [j.line, ...j.how, j.why, j.fix]) assert.
 
 test('pairing: a wrong code, a wrong sign-in, going back, and the right one', async () => {
   const p = new Phone(); await p.do('start', { kept: {} }); let w = await p.see(); assert.equal(w.key, 'connect'); assert.deepEqual(w.tabs, []); assert.equal(w.screen.join.step, 'welcome'); plain(w.screen.join);
-  assert.match((await p.ask('code', { text: 'nonsense' })).wrong, /not a TurboPantry code/); assert.equal((await p.ask('code', { text: pair(s.url, s.token) })).wrong, null); assert.match((await p.ask('code', { text: pair('', 'x') })).wrong, /missing/);
+  assert.match((await p.ask('code', { text: 'nonsense' })).wrong, /not a TurboPantry code/); assert.equal((await p.ask('code', { text: pair(s.url, s.token) })).wrong, null); assert.match((await p.ask('code', { text: pair('', 'x') })).wrong, /missing/); assert.match((await p.ask('code', { text: pair(s.url, s.token).slice(0, 30) })).wrong, /isn't complete/);
   // the camera read something else
   await p.do('link', { text: 'https://example.org/menu', scanned: true }); w = await p.see(); assert.equal(w.screen.join.step, 'failed'); assert.equal(w.screen.join.fix, 'Scan again'); await p.do('back'); w = await p.see(); assert.equal(w.screen.join.step, 'welcome');
   await p.do('link', { text: pair(s.url, 'wrong'), scanned: true }); await p.rest(); w = await p.see(); assert.match(w.screen.join.why, /doesn't work any more/); assert.match(w.screen.join.detail, /does not know this sign-in/); assert.equal(w.screen.join.help.act, 'scan'); plain(w.screen.join); assert.equal(p.kept.server, undefined);

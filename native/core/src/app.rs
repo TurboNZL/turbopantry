@@ -275,7 +275,7 @@ impl Core {
     /// The address and the token in a code, or what is wrong with it.
     fn read_code(text: &str) -> Result<Server, String> {
         let code = text.split(['?', '&']).find_map(|p| p.strip_prefix("pair=")).map(percent).unwrap_or_else(|| trim(text).into());
-        match decode_pair_code(&code) { Some(s) if !s.url.is_empty() => Ok(s), Some(_) => Err("Something is missing from that code. Make a new one on your computer.".into()), None => Err("That is not a TurboPantry code. They start with TP1.".into()) }
+        match decode_pair_code(&code) { Some(s) if !s.url.is_empty() => Ok(s), Some(_) => Err("Something is missing from that code. Make a new one on your computer.".into()), None if code.starts_with("TP1-") => Err("That code isn't complete, or a letter is wrong. Copying it is easier than typing.".into()), None => Err("That is not a TurboPantry code. They start with TP1.".into()) }
     }
     /// A link from another app, or what the camera read: a pairing code, or a recipe to import.
     fn link(&mut self, text: &str, scanned: bool) {
