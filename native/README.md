@@ -15,4 +15,4 @@ Why and in which order: [docs/development/NATIVE_PLAN.md](../docs/development/NA
 
 **A new screen or part:** in `core/src/screens.rs` (what is on it) and `core/src/app.rs` (what using it does). `WRITE=1 cargo test` writes the names into `Kinds.kt`; a part the painter cannot draw does not compile.
 
-**The app** is built by GitHub Actions only (`native-app.yml`, on `claude/**` branches), which also uses it on an emulator. It has the id `turbonzl.turbopantry.next` and stands beside the released one. Try-outs go on TurboNZL/turboui's releases, never on this repository's.
+**The app** is built by GitHub Actions only (`native-app.yml`, on `claude/**` branches), which also uses it on an emulator. It has the id `turbonzl.turbopantry.android` and stands beside the released one. Try-outs go on TurboNZL/turboui's releases, never on this repository's.

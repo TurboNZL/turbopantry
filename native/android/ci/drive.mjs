@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { startServer } from '../../test/server.mjs';
 
-const [apk, out] = process.argv.slice(2); const APP = 'turbonzl.turbopantry.next'; mkdirSync(out, { recursive: true });
+const [apk, out] = process.argv.slice(2); const APP = 'turbonzl.turbopantry.android'; mkdirSync(out, { recursive: true });
 const adb = (...a) => execFileSync('adb', a, { maxBuffer: 1 << 27 }); const sh = (c) => adb('shell', c).toString(); const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let wrong = 0; const check = (name, ok, more = '') => { if (!ok) wrong++; console.log(ok ? 'CHECK ok   ' : 'CHECK WRONG', name, ok ? '' : more); };
 const crashed = () => { const l = adb('logcat', '-d', '-b', 'crash').toString(); if (l.includes(APP)) { console.log(l.split('\n').slice(0, 80).map((x) => `CRASH ${x}`).join('\n')); return true; } return false; };

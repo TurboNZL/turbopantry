@@ -10,7 +10,7 @@ This app is pinned to TurboNZL/turboengine (see `.turboengine.json`; `docs/devel
 ## Native app (since 2026-12-25)
 Plan, what is built and what was checked: `docs/development/NATIVE_PLAN.md`. How the parts fit: `native/README.md`. In short:
 - **One Rust core decides, each platform only draws.** Rules in `packages/shared` and `native/core` must give the same answers (`native/vectors`): change both, or CI fails.
-- The try-out (`native/android`, id `turbonzl.turbopantry.next`) stands beside the released app in `apps/android`, which stays as it is until the owner says otherwise. Try-outs go on `TurboNZL/turboui` releases, **never on this repository's**: the released app installs the newest release with an APK.
+- The try-out (`native/android`, id `turbonzl.turbopantry.android`) stands beside the released app in `apps/android`, which stays as it is until the owner says otherwise. Try-outs go on `TurboNZL/turboui` releases, **never on this repository's**: the released app installs the newest release with an APK.
 - Work on the branch `claude/native`: its pushes build the app and use it on an emulator, and release nothing.
 - **Any push to `main` can start a release**, also one with only documents, because `engine-sync` runs and starts `release.yml` when the engine has moved. Put `[skip ci]` in the newest commit's message when nothing should be released.
 - The design kit is fetched from turboengine at the commit in `native/android/KIT_REF`. Never edit it here; ask the session that owns it.

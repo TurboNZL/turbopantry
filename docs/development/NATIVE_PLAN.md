@@ -14,6 +14,8 @@ Written 2026-12-25 from the code at `422db86`. It follows TurboMusic's plan of t
 | Styles | The six built-in ones, dark first | Owner, for all apps |
 | Cost | Free to run. No rented servers, no paid API | Owner |
 | Selling | Maybe later. Keep it possible | Owner |
+| App id and key | `turbonzl.turbopantry.android` and the TurboSuite key, from try-out 2 on. The old app has another id, so both can be installed | Owner, 2026-12-26 |
+| 3D kitchen and shop map | Both are wanted. The owner has built their kitchen, which must be kept; making the shop map is too hard today | Owner, 2026-12-26 |
 
 ## What TurboPantry does today
 Four pages and a server. From reading the code, not from using every screen.
@@ -58,12 +60,12 @@ The Android app is that web page in a window, plus the share sheet, notification
 - **On the server:** everything that reaches out to other sites (importing, Osta's page in a headless browser, Instagram), photos, accounts, the update button. The rules only importing needs (`caption.ts`, `duration.ts`, `cupsFromMl`) stay in TypeScript with it.
 - **In the browser version:** everything it has. It keeps its React screens until the core draws them.
 - **Only on the phone:** share sheet, notifications, picture in picture, the camera for pairing, vibration, the updater.
-- **Not dropped, only last:** the 3D kitchen and the shop map. They need a drawing part of their own.
+- **Wanted, still to build:** the 3D kitchen and the shop map. They need a drawing part of their own. The shop map has to become easy to make first.
 
 ## Moving without breaking anything
 1. The released app and the server stay as they are until the owner has said yes to the native one.
 2. The native app talks to today's server through today's API. It sends nothing the web page does not send.
-3. It installs beside the old app, as **TurboPantry Try-out** with the id `turbonzl.turbopantry.next`. Test builds go on `TurboNZL/turboui` releases, never on TurboPantry's, because the old app offers the newest release with an APK as its update.
+3. It installs beside the old app, as **TurboPantry Try-out** with the id `turbonzl.turbopantry.android`. Test builds go on `TurboNZL/turboui` releases, never on TurboPantry's, because the old app offers the newest release with an APK as its update.
 4. After a deliberate change to a rule in `packages/shared`: write the answers again, then make the Rust agree. The build fails until it does.
 
 **Pushing without releasing:** every push to `main` starts `engine-sync`, which can start a release, even when only documents changed. Pushes that should release nothing need `[skip ci]` in the newest commit's message.
@@ -170,10 +172,8 @@ Each has a safe answer that is used until the owner says otherwise.
 
 | Question | Used until answered |
 |---|---|
-| When the native app takes over: keep today's id (`nz.turbo.turbopantry`) and key, or move to the suite's `turbonzl.turbopantry.android` and key? Moving means installing it anew and pairing again; the data is on the server | A temporary id. Nothing decided |
 | Changing things without a connection? Today a change needs the server | Same as today: the app says it could not save and puts the old value back |
 | Does easy mode have to be in the first version the owner uses daily? | No, step 3 |
-| Are the 3D kitchen and shop map used? | They come last, but they are not dropped |
 | Should it work without a server one day, for people who buy it? | Kept possible, not built |
 | Osta and Instagram as plugins? | Not before selling is decided |
 | Several shopping lists? In the brief, never built | Not added: this is a move, not new features |

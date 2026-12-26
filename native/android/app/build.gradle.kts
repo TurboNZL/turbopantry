@@ -11,21 +11,23 @@ android {
     compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
-        // A try-out that installs beside the released app (nz.turbo.turbopantry) and never updates it. The owner decides when it takes over.
-        applicationId = "turbonzl.turbopantry.next"
+        // Its final id (owner, 2026-12-26). The released web app has another one (nz.turbo.turbopantry), so both can be installed until the owner says it takes over.
+        applicationId = "turbonzl.turbopantry.android"
         minSdk = 29
         targetSdk = 36
         versionCode = maxOf(parts.getOrElse(0) { 0 } * 1000000 + parts.getOrElse(1) { 0 } * 10000 + minOf(parts.getOrElse(2) { 0 }, 9999), 1)
         versionName = appVersion
         ndk { abiFilters += ((findProperty("abi") as String?) ?: "arm64-v8a,x86_64").split(",") }
     }
+    // The TurboSuite key (turboengine signing/README.md): the CI job decrypts it. Android only installs an update signed with the same key, so never replace it.
+    // Without it (a build somewhere else) the public debug key is used, which cannot be installed over a real one.
+    val suite: String? = System.getenv("ANDROID_KEYSTORE_PATH")
     signingConfigs {
-        // the key that lies open in this repository: enough for a try-out, and every build has the same one, so a new try-out installs over the last
-        create("tryout") { storeFile = rootProject.file("../../apps/android/turbopantry.keystore"); storePassword = "turbopantry-personal"; keyAlias = "turbopantry"; keyPassword = "turbopantry-personal" }
+        if (suite != null) create("suite") { storeFile = file(suite); storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD"); keyAlias = System.getenv("ANDROID_KEY_ALIAS"); keyPassword = System.getenv("ANDROID_KEY_PASSWORD") }
     }
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("tryout")
+            signingConfig = signingConfigs.getByName(if (suite != null) "suite" else "debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "keep.pro")
