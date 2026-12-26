@@ -70,7 +70,7 @@ private fun draw(p: JSONObject, wide: Float, most: Float, u: Float, write: (Stri
     val left = seen.minOf { it.x }; val right = seen.maxOf { it.x }; val top = seen.minOf { it.y }; val bottom = seen.maxOf { it.y }; val rim = 14 * u
     val scale = minOf((wide - 2 * rim) / (right - left).coerceAtLeast(0.1f), (most - 2 * rim) / (bottom - top).coerceAtLeast(0.1f)); val height = (bottom - top) * scale + 2 * rim; val from = Offset((wide - (right - left) * scale) / 2 - left * scale, rim - top * scale)
     fun at(x: Float, y: Float, z: Float) = flat(x, y, z) * scale + from
-    fun face(vararg q: Offset) = Path().apply { q.forEachIndexed { i, o -> if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }; close() }
+    fun face(a: Offset, b: Offset, c: Offset, d: Offset) = Path().apply { moveTo(a.x, a.y); for (o in listOf(b, c, d)) lineTo(o.x, o.y); close() }
     val drawn = all.map { b -> with(b) {
         val lid = face(at(x, y, z2), at(x2, y, z2), at(x2, y2, z2), at(x, y2, z2)); val near = face(at(x, y2, z2), at(x2, y2, z2), at(x2, y2, z), at(x, y2, z)); val side = if (front) null else face(at(x2, y, z2), at(x2, y2, z2), at(x2, y2, z), at(x2, y, z))
         Drawn(b, listOfNotNull(near to 0.25f, side?.let { it to 0.42f }, lid to -0.12f), lid.getBounds()) } }
