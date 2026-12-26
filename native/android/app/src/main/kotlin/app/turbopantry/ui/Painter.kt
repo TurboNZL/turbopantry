@@ -35,7 +35,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
@@ -65,6 +64,9 @@ class Desk(private val send: (JSONObject, Any?, Map<String, String>) -> Unit) {
     fun use(act: JSONObject, value: Any? = null) { if (act.has("ask")) waiting = act to value else send(act, value, fields.toMap()) }
     fun answer() { waiting?.let { (a, v) -> send(a, v, fields.toMap()) }; waiting = null }
 }
+
+/** Puts the keyboard away and lets go of a field. Clearing the focus would only give it to the first field on the page, the search box. */
+val LocalRest = staticCompositionLocalOf<() -> Unit> { {} }
 
 /** What to draw a row's corners like: the first and the last of a card are round. */
 class Edge(val first: Boolean, val last: Boolean)
@@ -183,7 +185,7 @@ private fun Words(text: String, tone: Tone) { val p = LocalPalette.current; val 
 /** Less, the number (which can be typed), more. All of it keeps its place whatever the number is. */
 @Composable
 private fun AmountOf(a: JSONObject, desk: Desk, size: Dp = 38.dp) {
-    val p = LocalPalette.current; val of = a.text("of"); val set = a.act("set"); val less = a.act("less"); val more = a.act("more"); val focus = LocalFocusManager.current
+    val p = LocalPalette.current; val of = a.text("of"); val set = a.act("set"); val less = a.act("less"); val more = a.act("more"); val rest = LocalRest.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Side(R.drawable.ic_l_minus, "Less: $of", less, desk, size)
         Column(Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -192,7 +194,7 @@ private fun AmountOf(a: JSONObject, desk: Desk, size: Dp = 38.dp) {
             LaunchedEffect(asked) { if (asked) { delay(60); typed = typed?.let { it.copy(selection = TextRange(0, it.text.length)) } } }
             fun done() { val t = typed?.text?.trim(); typed = null; asked = false; if (t != null && t != now && t.isNotEmpty() && set != null) desk.use(set, t) }
             BasicTextField(typed ?: TextFieldValue(now), { if (typed != null) typed = it }, Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) { if (typed == null) { typed = TextFieldValue(now, TextRange(0, now.length)); asked = true } } else if (typed != null) done() }.semantics { contentDescription = "$of: $now ${a.text("unit")}" }, enabled = set != null, singleLine = true,
-                textStyle = MaterialTheme.typography.titleSmall.copy(color = p.fg, textAlign = TextAlign.Center), cursorBrush = SolidColor(p.accent), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }))
+                textStyle = MaterialTheme.typography.titleSmall.copy(color = p.fg, textAlign = TextAlign.Center), cursorBrush = SolidColor(p.accent), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { rest() }))
             if (a.text("unit").isNotEmpty()) Text(a.text("unit"), style = MaterialTheme.typography.labelSmall, color = p.muted, maxLines = 1, softWrap = false)
         }
         Side(R.drawable.ic_l_plus, "More: $of", more, desk, size)

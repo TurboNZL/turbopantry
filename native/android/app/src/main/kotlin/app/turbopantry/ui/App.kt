@@ -56,7 +56,7 @@ private fun Shell(m: Model, w: JSONObject, menus: Menus, layers: Layers) {
     fun rest() { keyboard?.hide(); nowhere.requestFocus() }
     val activity = LocalActivity.current as? MainActivity; DisposableEffect(full) { activity?.awake(full); onDispose { activity?.awake(false) } }
     BackHandler { m.ask("back") }
-    Box(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalRest provides ::rest) { Box(Modifier.fillMaxSize()) {
         // clearing the focus would only give it to the first field on the screen: it goes here instead
         Box(Modifier.size(0.dp).focusRequester(nowhere).focusable())
         val under = if (layers.all.any { !it.leaving }) Modifier.clearAndSetSemantics { } else Modifier // under a sheet the page cannot be reached, by a screen reader either
@@ -87,7 +87,7 @@ private fun Shell(m: Model, w: JSONObject, menus: Menus, layers: Layers) {
         s.optJSONObject("sheet")?.let { x -> key(x.text("key")) { val own = remember { Desk { a, v, f -> m.use(a, v, f) } }; SheetOf(m, x, own) } }
         desk.waiting?.let { Question(it, desk) }
         LayerHost(layers, behind); MenuHost(menus, behind) // over everything else
-    }
+    } }
 }
 private data class Place(val key: String, val depth: Int, val tab: Int)
 
