@@ -1,0 +1,22 @@
+[
+  ["homeDay",[1798000000000,[]],20810],
+  ["homeDay",[1798000000000,[{"from":1797136000000,"to":1797740800000}]],20803],
+  ["homeDay",[1797568000000,[{"from":1797136000000,"to":1797740800000}]],20800],
+  ["homeDay",[1796963200000,[{"from":1797136000000,"to":1797740800000}]],20798],
+  ["homeDay",[1798000000000,[{"from":1797136000000,"to":1797740800000},{"from":1797827200000,"to":1798000000000}]],20801],
+  ["ask",[{"from":1797481600000,"until":null,"empty":false,"asked":null,"things":[]}],false],
+  ["ask",[{"from":1797395200000,"until":null,"empty":false,"asked":null,"things":[]}],true],
+  ["ask",[{"from":1797136000000,"until":null,"empty":false,"asked":1797827200000,"things":[]}],false],
+  ["ask",[{"from":1797136000000,"until":null,"empty":false,"asked":1797395200000,"things":[]}],true],
+  ["ask",[{"from":1797136000000,"until":1798086400000,"empty":false,"asked":null,"things":[]}],false],
+  ["ask",[{"from":1797136000000,"until":1798010800000,"empty":false,"asked":null,"things":[]}],true],
+  ["ask",[{"from":1797136000000,"until":1797740800000,"empty":false,"asked":null,"things":[]}],true],
+  ["back",[{"from":1797136000000,"until":null,"empty":false,"asked":null,"things":[]}],1798000000000],
+  ["back",[{"from":1797136000000,"until":1797740800000,"empty":false,"asked":null,"things":[]}],1797740800000],
+  ["back",[{"from":1797136000000,"until":1798345600000,"empty":false,"asked":null,"things":[]}],1798000000000],
+  ["back",[{"from":1797136000000,"until":1797049600000,"empty":false,"asked":null,"things":[]}],1797136000000],
+  ["pauses",[{"stay":null,"pauses":[{"from":1795408000000,"to":1796272000000}]}],[{"from":1795408000000,"to":1796272000000}]],
+  ["pauses",[{"stay":{"from":1797136000000,"until":null,"empty":false,"asked":null,"things":[]},"pauses":[]}],[]],
+  ["pauses",[{"stay":{"from":1797136000000,"until":null,"empty":true,"asked":null,"things":[]},"pauses":[{"from":1795408000000,"to":1796272000000}]}],[{"from":1795408000000,"to":1796272000000},{"from":1797136000000,"to":1798000000000}]],
+  ["pauses",[{"stay":{"from":1797136000000,"until":1797740800000,"empty":true,"asked":null,"things":[]},"pauses":[]}],[{"from":1797136000000,"to":1797740800000}]]
+]

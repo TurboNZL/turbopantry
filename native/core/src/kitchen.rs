@@ -1,5 +1,6 @@
 //! What is probably in the house. Worked out from when things were bought, what somebody said and what was cooked. Two promises: a guess always says that it is
 //! one, and it never takes the place of what a person said. With little to go on it says less: "bought 40 days ago" instead of a guess.
+use crate::away::{home_day, Pause};
 use crate::items::Item;
 use crate::stock::{self, State as Stock};
 use crate::amounts::Ingredient;
@@ -27,14 +28,15 @@ fn bought(d: i64) -> String { match d { 0 => "bought today".into(), 1 => "bought
 fn span(d: f64) -> String { let d = d.round() as i64; if d >= 18 { let w = (d as f64 / 7.0).round() as i64; format!("{w} weeks") } else if d == 1 { "day".into() } else { format!("{d} days") } }
 
 /// How many days it usually lasts: the middle of the last six gaps between shops. None before the third time it was bought, and none when the gaps have no pattern.
-pub fn rhythm(bought: &[f64], offset: f64) -> Option<f64> {
-    let mut days: Vec<i64> = bought.iter().map(|t| ((t + offset * 60_000.0) / DAY).floor() as i64).collect(); days.sort(); days.dedup();
+/// `away`: when nobody was at home; those days do not count.
+pub fn rhythm(bought: &[f64], offset: f64, away: &[Pause]) -> Option<f64> {
+    let mut days: Vec<i64> = bought.iter().map(|t| home_day(*t, offset, away)).collect(); days.sort(); days.dedup();
     let mut gaps: Vec<f64> = days.windows(2).map(|w| (w[1] - w[0]) as f64).collect(); let skip = gaps.len().saturating_sub(6); gaps.drain(..skip); if gaps.len() < 2 { return None; }
     let mut s = gaps.clone(); s.sort_by(f64::total_cmp); let mid = if s.len() % 2 == 1 { s[s.len() / 2] } else { (s[s.len() / 2 - 1] + s[s.len() / 2]) / 2.0 };
     let near = gaps.iter().filter(|g| (*g - mid).abs() <= (mid * 0.4).max(2.0)).count(); (near * 3 >= gaps.len() * 2).then_some(mid)
 }
 
-pub fn status(it: &Item, k: Option<&Known>, now: f64, offset: f64) -> Status {
+pub fn status(it: &Item, k: Option<&Known>, now: f64, offset: f64, away: &[Pause]) -> Status {
     let none = Known::default(); let k = k.unwrap_or(&none); let last = k.bought.iter().copied().fold(0.0, f64::max); let fresh = |w: &&Word| w.at >= last;
     let (said, used) = (k.said.as_ref().filter(fresh), k.used.as_ref().filter(fresh)); let sure = |state, why: String| Status { state, guess: false, why, due: 0.0 }; let guess = |state, why: String, due| Status { state, guess: true, why, due };
     if it.counted { let state = if it.out() { State::Out } else if it.low() || said.is_some_and(|w| w.state == State::Low) { State::Low } else { State::Have }; return sure(state, String::new()); }
@@ -45,10 +47,11 @@ pub fn status(it: &Item, k: Option<&Known>, now: f64, offset: f64) -> Status {
     if let Some(u) = used { return guess(u.state, format!("used for {}", u.why), 0.0); }
     if last == 0.0 { return if it.qty > 0.0 { guess(State::Have, String::new(), 0.0) } else { sure(State::Never, "not bought yet".into()) }; }
     let d = days_ago(last, now, offset); if d == 0 { return sure(State::Have, bought(0)); }
-    match rhythm(&k.bought, offset) {
-        None if d <= 14 => guess(State::Have, bought(d), 0.0),
+    let lived = (home_day(now, offset, away) - home_day(last, offset, away)).max(0); // the days it could have been used
+    match rhythm(&k.bought, offset, away) {
+        None if lived <= 14 => guess(State::Have, bought(d), 0.0),
         None => guess(State::Unsure, bought(d), 0.0),
-        Some(r) => { let due = d as f64 / r; if due < 0.8 { guess(State::Have, bought(d), due) } else if due < 1.2 { guess(State::Low, format!("you buy it about every {}", span(r)), due) } else if due < 3.0 { guess(State::Out, format!("usually gone after {}", span(r)), due) } else { guess(State::Unsure, bought(d), 0.0) } } // they stopped buying it
+        Some(r) => { let due = lived as f64 / r; if due < 0.8 { guess(State::Have, bought(d), due) } else if due < 1.2 { guess(State::Low, format!("you buy it about every {}", span(r)), due) } else if due < 3.0 { guess(State::Out, format!("usually gone after {}", span(r)), due) } else { guess(State::Unsure, bought(d), 0.0) } } // they stopped buying it
     }
 }
 /// In a list: "probably have", "Running low".

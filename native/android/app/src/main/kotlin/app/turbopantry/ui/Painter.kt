@@ -147,6 +147,8 @@ fun icon(name: String): Int? = if (name.isEmpty()) null else when (IconName.valu
     IconName.map -> R.drawable.ic_l_map
     IconName.rotateCw -> R.drawable.ic_l_rotate_cw
     IconName.arrowUpDown -> R.drawable.ic_l_arrow_up_down
+    IconName.mapPin -> R.drawable.ic_l_map_pin
+    IconName.house -> R.drawable.ic_l_house
 }
 @Composable
 private fun colour(mark: String): Color? { val p = LocalPalette.current; return when (MarkKind.valueOf(mark)) { MarkKind.none -> null; MarkKind.good -> p.good; MarkKind.warn -> p.warn; MarkKind.bad -> p.bad; MarkKind.accent -> p.accent } }

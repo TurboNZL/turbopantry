@@ -29,6 +29,7 @@ The owner found the try-out "so complex": it should replace Osta and AnyList, "w
 | **After cooking** | Nothing is asked. What was probably used up is marked, with Undo; what is counted goes down exactly |
 | **Shopping** | Ticked things wait in the trolley until Done shopping. A shop without a connection is kept on the phone and sent later, once |
 | **A shop's order** | Learned from the order things are ticked off. By hand stays possible |
+| **Away from home** | (Owner's idea, 2026-12-26.) Under "Where are you?". A list of its own, only on this phone, with one tap to end it. What is bought or cooked there reaches neither the kitchen nor the list nor what is learned at home. It asks once whether anyone is still at home; if nobody is, the days away do not count in the guesses, on this phone. It never ends by itself: on the day given, or after a week, it asks. Coming home it asks what came along, and nothing does unless ticked. Rules: `away.rs`, `native/vectors/away.json`. Needs nothing from the server. Not shared: two people away together have two lists, and other phones keep guessing |
 | **Maps** | The 3D kitchen as the owner built it gets a place in Kitchen; the shop map draws itself from the learned order. Built (`native/core/src/map.rs`, try-out 3) |
 
 **The rules** (`kitchen.rs`, `walk.rs`; questions and answers in `native/vectors/{kitchen,walk}.json`, written by hand because they began here):

@@ -2,6 +2,7 @@
 use crate::amounts::{format_stock, pretty_stock};
 use crate::app::{act, Back, Core, Line, Sheet, Then, Topic};
 use crate::items::{item_key, parse_quick_add, search_items, title_case, CountMode, Item};
+use crate::away::{Stay, Thing};
 use crate::kitchen::{self, Known, State, Status, Word};
 use crate::model::*;
 use crate::text::{iso, millis, round_to, trim};
@@ -15,7 +16,8 @@ impl Core {
         self.known_of = f.items.into_iter().map(|x| Known { item_id: x.item_id, bought: x.bought.iter().filter_map(|t| millis(t)).collect(), said: x.said.and_then(word), used: x.used.and_then(word) }).collect(); self.trips = f.trips;
     }
     pub(crate) fn facts(&self, item: i64) -> Option<&Known> { self.known_of.iter().find(|k| k.item_id == item) }
-    pub(crate) fn status(&self, i: &Item) -> Status { kitchen::status(i, self.facts(i.id), self.now, self.offset) }
+    pub(crate) fn status(&self, i: &Item) -> Status { kitchen::status(i, self.facts(i.id), self.now, self.offset, &self.away.pauses(self.now)) }
+    pub(crate) fn stay(&self) -> Option<&Stay> { self.away.stay.as_ref() }
     /// Its name and how much, when somebody counts it.
     pub(crate) fn held(&self, i: &Item) -> String { if i.counted && !i.out() { pretty_stock(i.qty, i.unit()) } else { String::new() } }
     pub(crate) fn soon(&self) -> Vec<&Item> { kitchen::soon(self.items.iter().filter(|i| !self.listed(i.id)).map(|i| (i, self.status(i))), 6) }
@@ -63,7 +65,7 @@ impl Core {
         let (mut a, b): (Vec<&Item>, Vec<&Item>) = search_items(&self.items, &p.words, 12).into_iter().partition(fits); a.extend(b); a.truncate(6); a
     }
     pub(crate) fn exact(&self) -> Option<&Item> { let w = item_key(&parse_quick_add(self.typed()).words); if w.is_empty() { None } else { self.items.iter().find(|i| i.names().any(|n| item_key(n) == w)) } }
-    fn add_lines(&mut self, lines: Vec<Value>, recipe: Option<i64>, said: String) { if !lines.is_empty() { self.send("POST", "/api/list/many", json!({ "lines": lines, "recipeId": recipe }), &[Topic::List, Topic::Items], Back::Nothing, Then::Added(said)); } }
+    fn add_lines(&mut self, lines: Vec<Value>, recipe: Option<i64>, said: String) { if self.stay().is_some() { self.add_away(lines, said); } else if !lines.is_empty() { self.send("POST", "/api/list/many", json!({ "lines": lines, "recipeId": recipe }), &[Topic::List, Topic::Items], Back::Nothing, Then::Added(said)); } }
     fn add(&mut self, item: i64) { let p = parse_quick_add(self.typed()); let Some(i) = self.item(item) else { return }; let (t, u) = (i.title(), p.unit.or_else(|| p.qty.and(i.unit.clone()))); self.set_find(""); self.close(); self.add_lines(vec![json!({ "itemId": item, "qty": p.qty, "unit": u })], None, format!("{t} is on the list")); }
     fn add_new(&mut self) { let p = parse_quick_add(self.typed()); if p.words.is_empty() { return; } self.set_find(""); self.add_lines(vec![json!({ "name": p.words, "qty": p.qty, "unit": p.unit })], None, format!("{} is on the list", title_case(&p.words))); }
     /// The key at the end of the keyboard: the best offer, or a new thing.
@@ -73,6 +75,29 @@ impl Core {
         let Some(at) = self.list.iter().position(|e| e.id == id) else { return }; let e = self.list.remove(at); self.walk.ticks.retain(|t| t.entry_id != id); self.keep_walk();
         let again = json!([{ "itemId": e.item_id, "name": e.name, "qty": e.qty, "unit": e.unit }]);
         self.send("DELETE", &format!("/api/list/{id}"), Value::Null, &[Topic::List], Back::Line(e.clone(), at), Then::Undoable(format!("{} is off the list", title_case(&e.name)), act("putBack").of(again)));
+    }
+
+    // ---------- away from home: all of it stays on this phone ----------
+    fn keep_away(&mut self) { let v = json!(self.away); self.keep("away", v); }
+    fn add_away(&mut self, lines: Vec<Value>, said: String) {
+        let mut new = vec![];
+        for l in &lines {
+            let (it, name) = match l["itemId"].as_i64().and_then(|i| self.item(i)) { Some(i) => (Some(i), i.name.clone()), None => { let n = l["name"].as_str().unwrap_or("").to_string(); (self.items.iter().find(|i| i.names().any(|x| item_key(x) == item_key(&n))), n) } };
+            let (item_id, category, qty, unit) = (it.map(|i| i.id), it.map(|i| i.category.clone()).unwrap_or_default(), l["qty"].as_f64(), l["unit"].as_str().map(String::from)); let Some(s) = &mut self.away.stay else { return };
+            if name.is_empty() || s.things.iter().any(|t| t.got.is_none() && item_key(&t.name) == item_key(&name) && t.qty == qty && t.unit == unit) { continue; }
+            let id = s.things.iter().map(|t| t.id).max().unwrap_or(0) + 1; new.push(id); s.things.push(Thing { id, item_id, name, qty, unit, category, ..Thing::default() });
+        }
+        self.keep_away(); let text = if !said.is_empty() { said.replace("the list", "your away list") } else { format!("{} on your away list", new.len()) }; self.deed(crate::app::Deed::Say, json!({ "text": text, "undo": act("awayOff").of(new) }));
+    }
+    /// It came along home. Somebody saying so is not a shop: it is there, and nothing is learned from it.
+    pub(crate) fn brought(&mut self, items: Vec<i64>) { let n = items.len(); self.say_states(items.into_iter().map(|i| (i, State::Have, true)).collect(), vec![], "", None, format!("{} in your kitchen", if n == 1 { "It is".into() } else { format!("{n} things are") })); }
+    fn come_home(&mut self) {
+        let along: Vec<Thing> = self.stay().map(|s| s.things.iter().filter(|t| t.got.is_some() && t.home).cloned().collect()).unwrap_or_default();
+        if !along.is_empty() && self.trouble.is_some() { self.wrong = "There is no connection to your server, so nothing can be put in the kitchen yet. Try again when there is, or leave it.".into(); return; }
+        self.close(); let Some(was) = self.away.end(self.now) else { return }; self.keep_away();
+        if along.is_empty() { self.deed(crate::app::Deed::Say, json!({ "text": "Welcome home", "undo": act("awayAgain").of(json!(was)) })); return; }
+        let known: Vec<i64> = along.iter().filter_map(|t| t.item_id.filter(|i| self.item(*i).is_some())).collect(); if !known.is_empty() { self.brought(known.clone()); }
+        for t in along.iter().filter(|t| t.item_id.is_none_or(|i| !known.contains(&i))) { self.send("POST", "/api/items", json!({ "name": t.name }), &[Topic::Items], Back::Nothing, Then::Brought); }
     }
 
     // ---------- what somebody says, and what cooking says ----------
@@ -87,6 +112,7 @@ impl Core {
     }
     /// After cooking: nothing is asked. What is counted goes down by what was used, the rest is a guess.
     fn cooked(&mut self, id: i64) {
+        if self.stay().is_some() { self.say("Enjoy. You are away, so your kitchen at home stays as it is."); return; }
         let Some(r) = self.recipe(id) else { return }; let (title, f) = (r.title.clone(), self.factor(r)); let (mut states, mut told) = (vec![], vec![]);
         for i in r.ingredients.iter().filter_map(|g| self.item(g.item_id?)) { if let Some(s) = kitchen::used_up(i).filter(|_| !states.iter().any(|x: &(i64, State, bool)| x.0 == i.id)) { states.push((i.id, s, false)); let now = self.status(i); if now.guess || now.state == State::Never || now.why == "bought today" { told.push(format!("{}: {}", i.title(), if s == State::Out { "probably out" } else { "probably low" })); } } }
         let counted: Vec<Item> = self.items.iter().filter(|i| i.counted).cloned().collect(); let mut changes = vec![];
@@ -97,6 +123,7 @@ impl Core {
     /// The lines of a recipe, each on the side it most likely belongs.
     fn sides(&self, r: &Recipe) -> Vec<Line> {
         let f = self.factor(r);
+        if self.stay().is_some() { return r.ingredients.iter().map(|g| { let it = g.item_id.and_then(|i| self.item(i)); let s = kitchen::side(g, f, None, None, None); Line { item: it.map(|i| i.id), name: it.map_or(crate::links::new_name(g), Item::title), need: true, qty: s.qty, unit: s.unit, sure: true, moved: false, why: String::new() } }).collect(); } // what is at home is of no use here
         r.ingredients.iter().map(|g| {
             let it = g.item_id.and_then(|i| self.item(i)); let st = it.map(|i| self.status(i)); let days = it.and_then(|i| self.facts(i.id)?.bought.last().map(|t| kitchen::days_ago(*t, self.now, self.offset)));
             let s = kitchen::side(g, f, it, st.as_ref(), days); let on = it.is_some_and(|i| self.listed(i.id)); let held = it.map(|i| self.held(i)).unwrap_or_default();
@@ -122,6 +149,18 @@ impl Core {
             "already" => if let Some(e) = self.list.iter().find(|e| e.id == id).cloned() { self.close(); self.list.retain(|x| x.id != id); self.walk.ticks.retain(|t| t.entry_id != id); self.keep_walk(); self.send("DELETE", &format!("/api/list/{id}"), Value::Null, &[Topic::List], Back::Nothing, Then::Nothing); if let Some(i) = e.item_id { self.say_states(vec![(i, State::Have, true)], vec![], "", None, String::new()); } self.say(format!("{}: got it", title_case(&e.name))); },
             "paste" => self.open_sheet(Sheet::Paste),
             "savePaste" => { let l: Vec<Value> = field("lines").lines().map(|l| l.trim_start_matches(['-', '*', '•', '☐', ' '])).filter(|l| !trim(l).is_empty()).map(|l| { let p = parse_quick_add(l); json!({ "name": p.words, "qty": p.qty, "unit": p.unit }) }).filter(|l| l["name"] != "").collect(); self.close(); self.add_lines(l, None, String::new()); }
+            // ---- away from home
+            "leaving" => self.open_sheet(Sheet::Leaving { empty: false, days: 0 }),
+            "leaveWho" => if let Some(Sheet::Leaving { empty, .. }) = &mut self.sheet { *empty = value.as_str() == Some("no"); },
+            "leaveDays" => if let Some(Sheet::Leaving { days, .. }) = &mut self.sheet { *days = value.as_str().and_then(|d| d.parse().ok()).unwrap_or(0); },
+            "leave" => { if let Some(Sheet::Leaving { empty, days }) = self.sheet { if self.stay().is_none() { self.away.start(self.now, days, empty); self.keep_away(); self.shop_map = false; self.spot = None; self.trading = false; } } self.close(); }
+            "awayGot" => { let now = self.now; if let Some(t) = self.away.stay.as_mut().and_then(|s| s.things.iter_mut().find(|t| t.id == id)) { t.got = if t.got.is_some() { None } else { Some(now) }; t.home = false; } self.keep_away(); }
+            "awayOff" => { let gone: Vec<i64> = of.as_array().map(|a| a.iter().filter_map(Value::as_i64).collect()).unwrap_or(vec![id]); if let Some(s) = &mut self.away.stay { s.things.retain(|t| !gone.contains(&t.id)); } self.keep_away(); }
+            "stillAway" => { let now = self.now; if let Some(s) = &mut self.away.stay { s.until = None; s.asked = Some(now); } self.keep_away(); }
+            "imHome" => if self.stay().is_some_and(|s| s.things.iter().any(|t| t.got.is_some())) { if let Some(s) = &mut self.away.stay { for t in &mut s.things { t.home = false; } } self.open_sheet(Sheet::Home); } else { self.come_home(); },
+            "along" => if let Some(t) = self.away.stay.as_mut().and_then(|s| s.things.iter_mut().find(|t| t.id == id)) { t.home = !t.home; },
+            "home" => self.come_home(),
+            "awayAgain" => if let (None, Ok(s)) = (self.stay(), serde_json::from_value::<Stay>(of.clone())) { self.away.again(s); self.keep_away(); },
             // ---- a shop's order
             "area" => { let (s, a, b) = (of[0].as_i64().unwrap_or(0), of[1].as_str().unwrap_or("").to_string(), of[2].as_str().unwrap_or("").to_string()); if let Some(x) = self.shops.iter().find(|x| x.id == s) { let o = walk::swap(&self.plan_of(Some(x)).order, &a, &b); let at = iso(self.now); if let Some(x) = self.shops.iter_mut().find(|x| x.id == s) { x.order = o.clone(); x.order_at = Some(at); } self.send("PUT", &format!("/api/stores/{s}"), json!({ "order": o }), &[Topic::Shops], Back::Nothing, Then::Nothing); } }
             "shopMap" => { self.shop_map = !self.shop_map; self.spot = None; self.trading = false; }
@@ -134,7 +173,7 @@ impl Core {
             "flip" => if let Some(Sheet::For { lines, .. }) = &mut self.sheet { if let Some(l) = lines.get_mut(id.max(0) as usize) { l.need = !l.need; l.moved = !l.moved; } },
             "addFor" => if let Some(Sheet::For { recipe, lines }) = self.sheet.take() {
                 let need: Vec<Value> = lines.iter().filter(|l| l.need).map(|l| match l.item { Some(i) => json!({ "itemId": i, "qty": l.qty, "unit": l.unit }), None => json!({ "name": l.name, "qty": l.qty, "unit": l.unit }) }).collect(); self.add_lines(need, Some(recipe), String::new());
-                // "you have that" is somebody saying so
+                if self.stay().is_some() { return true; } // "you have that" is somebody saying so, but not about the kitchen at home
                 let have: Vec<(i64, State, bool)> = lines.iter().filter(|l| !l.need && l.moved).filter_map(|l| Some((l.item?, State::Have, true))).collect(); self.say_states(have, vec![], "", None, String::new());
             },
             "cooked" => { let done = matches!(self.stack.last(), Some(crate::app::Place::Cook(_))); if done { self.stack.pop(); } self.cooked(id); }

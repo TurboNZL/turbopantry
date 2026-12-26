@@ -5,6 +5,7 @@
 //! fetched. When one fails, exactly that change is taken back.
 use crate::amounts::{parse_ingredient_block, parse_quantity, Ingredient, UnitMode};
 use crate::items::{self, default_amount, suggest_item_unit, title_case, unit_for_mode, CountMode, Item};
+use crate::away::Away;
 use crate::kitchen::Known;
 use crate::map::Layout;
 use crate::links::{self, Choice};
@@ -56,7 +57,7 @@ impl Topic {
 /// How to take a change back that did not get through.
 pub(crate) enum Back { Nothing, Line(Entry, usize), Changed(Entry), Known(Vec<(i64, Option<Known>)>), Trip(String) }
 /// What a good answer leads to.
-pub(crate) enum Then { Nothing, Say(String), Undoable(String, Act), Load, Added(String), States(String), Trip(String), Health, Shop, Saved, Photo, Import, Linked(usize), Learned, Code, Knock(Server), Connect(Server), Close, Found(String) }
+pub(crate) enum Then { Nothing, Say(String), Undoable(String, Act), Load, Added(String), States(String), Trip(String), Health, Shop, Saved, Photo, Import, Linked(usize), Learned, Brought, Code, Knock(Server), Connect(Server), Close, Found(String) }
 struct Job { topics: Vec<Topic>, load: bool, back: Back, then: Then }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -67,7 +68,7 @@ pub(crate) struct Line { pub item: Option<i64>, pub name: String, pub why: Strin
 #[derive(Clone, Debug)]
 pub(crate) struct ItemForm { pub id: i64, pub mode: CountMode, pub unit: Option<String>, pub step: f64, pub usual: f64, pub min: f64, pub category: String, pub place: Option<String>, pub essential: bool, pub aliases: Vec<String>, pub more: bool }
 #[derive(Clone, Debug)]
-pub(crate) enum Sheet { For { recipe: i64, lines: Vec<Line> }, OnList(i64), Thing(i64), Finished { trip: String, bought: usize, learned: Option<String> }, Paste, Item(ItemForm), Groups(i64), Connect(Server), Pairing(Option<String>), Shop(i64) }
+pub(crate) enum Sheet { For { recipe: i64, lines: Vec<Line> }, OnList(i64), Thing(i64), Finished { trip: String, bought: usize, learned: Option<String> }, Paste, Item(ItemForm), Groups(i64), Connect(Server), Pairing(Option<String>), Shop(i64), /** going away: whether nobody is at home, and for how many days */ Leaving { empty: bool, days: i64 }, /** coming home: what comes along */ Home }
 #[derive(Clone, Debug)]
 pub(crate) struct Timer { pub id: u64, pub label: String, pub ends: Option<f64>, pub left: f64, pub rang: bool }
 /// A recipe being written, changed or imported. `choices` go with `recipe.ingredients`.
@@ -81,7 +82,7 @@ pub struct Core {
     pub(crate) now: f64, pub(crate) offset: f64,
     pub(crate) server: Option<Server>, pub(crate) user: String, pub(crate) settings: Settings, pub(crate) look: Map<String, Value>,
     pub(crate) items: Vec<Item>, pub(crate) list: Vec<Entry>, pub(crate) recipes: Vec<Summary>, pub(crate) groups: Vec<Group>, pub(crate) shops: Vec<Shop>, pub(crate) opened: Vec<Recipe>, pub(crate) known_of: Vec<Known>, pub(crate) trips: Vec<Trip>, /// The shop being walked, and finished ones the server has not got yet.
-    pub(crate) layout: Layout, pub(crate) walk: Walk, pub(crate) unsent: Vec<Walk>, pub(crate) devices: Vec<Device>, pub(crate) pairs: Vec<Pair>,
+    pub(crate) layout: Layout, pub(crate) walk: Walk, pub(crate) unsent: Vec<Walk>, pub(crate) away: Away, pub(crate) devices: Vec<Device>, pub(crate) pairs: Vec<Pair>,
     pub(crate) known: BTreeSet<Topic>, pub(crate) trouble: Option<String>,
     jobs: BTreeMap<u64, Job>, next: u64, again: BTreeSet<Topic>, deeds: Vec<Value>, alert: Option<String>,
     // ---- what is open
@@ -125,7 +126,7 @@ impl Core {
         if let Some(v) = read(&kept["recipes"]) { self.recipes = v; self.known.insert(Topic::Recipes); }
         self.groups = read(&kept["groups"]).unwrap_or_default(); self.shops = read(&kept["shops"]).unwrap_or_default(); self.opened = read(&kept["opened"]).unwrap_or_default();
         if let Some(v) = read(&kept["kitchen"]) { self.take_facts(v); self.known.insert(Topic::Kitchen); }
-        self.layout = read(&kept["layout"]).unwrap_or_default(); self.walk = read(&kept["walk"]).unwrap_or_default(); self.unsent = read(&kept["unsent"]).unwrap_or_default(); self.hide_bought();
+        self.layout = read(&kept["layout"]).unwrap_or_default(); self.walk = read(&kept["walk"]).unwrap_or_default(); self.unsent = read(&kept["unsent"]).unwrap_or_default(); self.away = read(&kept["away"]).unwrap_or_default(); self.hide_bought();
         if self.server.is_some() { self.listen(); self.load_all(); }
     }
     pub(crate) fn deed(&mut self, d: Deed, mut more: Value) { more["do"] = json!(d); self.deeds.push(more); }
@@ -297,7 +298,7 @@ impl Core {
     fn forget(&mut self) {
         let (settings, look, now, offset, next) = (std::mem::take(&mut self.settings), std::mem::take(&mut self.look), self.now, self.offset, self.next); let deeds = std::mem::take(&mut self.deeds);
         *self = Core { settings: Settings { store: None, ..settings }, look, now, offset, next, deeds, ..Core::default() };
-        for k in ["server", "user", "items", "list", "kitchen", "layout", "walk", "unsent", "recipes", "groups", "shops", "opened"] { self.keep(k, Value::Null); }
+        for k in ["server", "user", "items", "list", "kitchen", "layout", "walk", "unsent", "away", "recipes", "groups", "shops", "opened"] { self.keep(k, Value::Null); }
         self.keep_settings(); self.deed(Deed::Hush, json!({})); self.alarm();
     }
 
@@ -316,6 +317,7 @@ impl Core {
             Then::Import => { self.busy.clear(); let i: Import = serde_json::from_value(v).unwrap_or_default(); let choices = i.recipe.ingredients.iter().map(|x| links::guess(x, &self.items)).collect(); self.drafts += 1; self.draft = Some(Draft { picture: i.recipe.image_url.clone(), recipe: i.recipe, choices, warnings: i.warnings, alternative: i.alternative }); }
             Then::Linked(i) => { if let (Some((r, c)), Some(id)) = (&mut self.saving, v["id"].as_i64()) { r.ingredients[i].item_id = Some(id); c[i] = Choice::Item { id, alias: false }; } self.save_on(); }
             Then::Learned => self.save_on(),
+            Then::Brought => if let Some(id) = v["id"].as_i64() { self.brought(vec![id]); },
             Then::Code => { self.busy.clear(); if let Some(c) = v["code"].as_str() { self.open_sheet(Sheet::Pairing(Some(c.into()))); } }
             Then::Knock(s) => {
                 if v["name"] != "TurboPantry" { return self.shut(&s, 200, &v); }
@@ -434,7 +436,7 @@ impl Core {
             "set" => { let on = value == true; match of.as_str().unwrap_or("") { "steps" => self.settings.step_quantities = if value.is_boolean() { on } else { !self.settings.step_quantities }, "sound" => { self.settings.timer_sound = on; self.alarm(); } "notify" => { self.settings.notify = on; if on { self.deed(Deed::AskNotify, json!({})); } } _ => {} } self.keep_settings(); }
             "shop" => self.open_sheet(Sheet::Shop(id)),
             "newShopSheet" => self.open_sheet(Sheet::Shop(0)),
-            "newShop" => { let n = field("shop"); if !n.is_empty() { self.drafts += 1; self.close(); self.send("POST", "/api/stores", json!({ "name": n, "order": [] }), &[Topic::Shops], Back::Nothing, Then::Shop); } }
+            "newShop" => { let n = of.as_str().map_or_else(|| field("shop"), Into::into); if !n.is_empty() { self.drafts += 1; self.close(); self.send("POST", "/api/stores", json!({ "name": n, "order": [] }), &[Topic::Shops], Back::Nothing, Then::Shop); } }
             "deleteShop" => { self.close(); if self.settings.store == Some(id) { self.settings.store = None; self.keep_settings(); } self.shops.retain(|s| s.id != id); self.send("DELETE", &format!("/api/stores/{id}"), Value::Null, &[Topic::Shops], Back::Nothing, Then::Nothing); }
             "scan" => self.deed(Deed::Scan, json!({})),
             "pair" => { let c = field("code"); if c.is_empty() { return; } match decode_pair_code(c.split("pair=").last().map(percent).unwrap_or_default().as_str()) { Some(s) if !s.url.is_empty() => self.open_sheet(Sheet::Connect(s)), Some(_) => self.wrong = "That code has no address in it. Make one with the address filled in.".into(), None => self.wrong = "That is not a TurboPantry pairing code. It starts with TP1-".into() } }

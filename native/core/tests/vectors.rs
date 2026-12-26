@@ -116,11 +116,22 @@ fn cooking_with_one_item_on_two_lines() {
 }
 // These two rules began here, not in the TypeScript: their questions and answers are written by hand.
 #[test]
+fn away_() {
+    use pantry_core::away::*; const NOW: f64 = 1_798_000_000_000.0; let st = |a: &[Value]| t::<Stay>(a, 0);
+    check("away", |name, a| match name {
+        "homeDay" => json!(home_day(n(a, 0), 780.0, &t::<Vec<Pause>>(a, 1))),
+        "ask" => json!(st(a).ask(NOW, 780.0)),
+        "back" => json!(st(a).back(NOW)),
+        "pauses" => json!(t::<Away>(a, 0).pauses(NOW)),
+        _ => panic!("{name}"),
+    });
+}
+#[test]
 fn kitchen_() {
     use pantry_core::kitchen::*; const NOW: f64 = 1_798_000_000_000.0;
     check("kitchen", |name, a| match name {
-        "status" => json!(status(&t(a, 0), t::<Option<Known>>(a, 1).as_ref(), NOW, 780.0)),
-        "rhythm" => json!(rhythm(&t::<Vec<f64>>(a, 0), 780.0)),
+        "status" => json!(status(&t(a, 0), t::<Option<Known>>(a, 1).as_ref(), NOW, 780.0, &a.get(2).map(|p| t::<Vec<pantry_core::away::Pause>>(&[p.clone()], 0)).unwrap_or_default())),
+        "rhythm" => json!(rhythm(&t::<Vec<f64>>(a, 0), 780.0, &a.get(1).map(|p| t::<Vec<pantry_core::away::Pause>>(&[p.clone()], 0)).unwrap_or_default())),
         "used_up" => json!(used_up(&Item { category: s(a, 0).into(), name: s(a, 1).into(), counted: a[2] == true, ..Item::default() })),
         "side" => { let st = t::<Option<State>>(a, 3).map(|state| Status { state, guess: true, why: String::new(), due: 0.0 }); json!(side(&t(a, 0), n(a, 1), t::<Option<Item>>(a, 2).as_ref(), st.as_ref(), a[4].as_i64())) }
         x => panic!("{x}?"),
