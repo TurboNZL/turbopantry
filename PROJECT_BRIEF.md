@@ -31,7 +31,7 @@ Shopping list (from AnyList):
 House stock ("Pantry", the owner's full vision; designed before the shopping list so both share one item model):
 - Items with a quantity and unit each (2 kg flour, 6 eggs, 1 can tomatoes), optionally a place (fridge, freezer, pantry), a "staple" flag (always have it: salt, oil; never add to the list) and a "keep at least" level.
 - A recipe shows, per ingredient, **have enough / have some (3 of 5) / missing**, and "add what is missing" adds only the shortfall; staples and enough-in-stock items are skipped, and a tap overrides any of it.
-- Ticking an item off the shopping list as bought puts it in stock (one tap, the bought quantity); "I cooked this" subtracts what the recipe used (a confirm-and-adjust screen, never silent).
+- Ticking an item off the shopping list as bought puts it in stock (one tap, the bought quantity); "I cooked this" subtracts what the recipe used (a confirm-and-adjust screen; in the native app, since 2026-12-26, it marks what was probably used up without asking, with Undo).
 - Units convert only inside one kind (weight with weight, volume with volume, counts with counts); weight to volume (cups of flour to grams) needs a per-item density, taken from a small built-in table or asked once and remembered.
 - Matching a recipe's wording to a stock item ("fresh fettuccine pasta", "Coles Australian Free Range Eggs") is the hard part: plural/brand/adjective normalisation, a confirmed match is remembered, and an unsure match is asked once, never guessed silently.
 - Later: expiry dates, barcode/receipt scan, "what can I cook with what we have".
@@ -40,7 +40,7 @@ Later: meal-plan calendar, video transcript/OCR import, photo-of-recipe import, 
 
 ## Rules that must not be broken
 - Mobile first (see above): every new screen is designed and checked at 390 px before desktop.
-- The stock is never changed silently: anything that adds to or subtracts from it is shown, confirmable and undoable.
+- The kitchen may fill itself and guess (the owner's decision, 2026-12-26; before it the rule was "the stock is never changed silently"). Finishing a shop puts what was bought in the kitchen, and cooking marks what was probably used up, both without asking first. What still holds: a change is shown when it happens and can be undone; a guess always reads "probably" and may change as time passes; a guess never replaces what somebody said; an amount is there only where somebody typed one. The released web app still asks before it subtracts.
 - Free to run. No required paid service. Any LLM is optional.
 - Every request authenticated; the server sits behind a public tunnel.
 - Importing never silently drops data: if parsing is unsure, keep the raw text and let the user fix it.

@@ -29,7 +29,7 @@ The owner found the try-out "so complex": it should replace Osta and AnyList, "w
 | **After cooking** | Nothing is asked. What was probably used up is marked, with Undo; what is counted goes down exactly |
 | **Shopping** | Ticked things wait in the trolley until Done shopping. A shop without a connection is kept on the phone and sent later, once |
 | **A shop's order** | Learned from the order things are ticked off. By hand stays possible |
-| **Maps** | The 3D kitchen as the owner built it gets a place in Kitchen; the shop map draws itself from the learned order. Not built yet |
+| **Maps** | The 3D kitchen as the owner built it gets a place in Kitchen; the shop map draws itself from the learned order. Built (`native/core/src/map.rs`, try-out 3) |
 
 **The rules** (`kitchen.rs`, `walk.rs`; questions and answers in `native/vectors/{kitchen,walk}.json`, written by hand because they began here):
 - How long something lasts is the middle of the last six gaps between shops. No guess before it was bought three times or when the gaps have no pattern: then it only says when it was bought. After three times its usual time it says nothing any more, because it is probably no longer bought.
@@ -38,7 +38,7 @@ The owner found the try-out "so complex": it should replace Osta and AnyList, "w
 - Where the order comes from is behind `walk::plan` (usual, by hand, learned), so another source can be added without touching a screen. No open database of supermarket floor plans was found, and no supermarket's service is read.
 - Cooking only marks what is bought to be used at once: meat, fish, salad, cream (out), milk and eggs (low).
 
-**The server** keeps facts and works out nothing (`packages/server/src/kitchen.ts`, `pair.ts`): when things were bought, what was said, the ticks of a trip. Only additions, and the database is copied to `turbopantry.db.before-<number>` first. **Not on `main` yet: that releases, and waits for the owner's yes.**
+**The server** keeps facts and works out nothing (`packages/server/src/kitchen.ts`, `pair.ts`): when things were bought, what was said, the ticks of a trip. Only additions, and the database is copied to `turbopantry.db.before-<number>` first. **Released on 2026-12-26, with the owner's yes.**
 
 **Known gaps:** the trolley is on one phone; somebody else in the house sees the lines until Done shopping. Adding to the list still needs a connection.
 
@@ -85,7 +85,7 @@ The Android app is that web page in a window, plus the share sheet, notification
 - **On the server:** everything that reaches out to other sites (importing, Osta's page in a headless browser, Instagram), photos, accounts, the update button. The rules only importing needs (`caption.ts`, `duration.ts`, `cupsFromMl`) stay in TypeScript with it.
 - **In the browser version:** everything it has. It keeps its React screens until the core draws them.
 - **Only on the phone:** share sheet, notifications, picture in picture, the camera for pairing, vibration, the updater.
-- **Wanted, still to build:** the 3D kitchen and the shop map. They need a drawing part of their own. The shop map has to become easy to make first.
+- **The 3D kitchen and the shop map** are in try-out 3. Building or changing the kitchen itself is still done in the browser.
 
 ## Moving without breaking anything
 1. The released app and the server stay as they are until the owner has said yes to the native one.
