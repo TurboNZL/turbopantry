@@ -195,7 +195,8 @@ impl Core {
         let steps: Vec<Part> = if r.steps.is_empty() { vec![quiet("No method written down.")] } else { r.steps.iter().enumerate().map(|(n, x)| Part::Step { number: n + 1, spans: self.spans(r, x), done: false, now: false, act: None }).collect() };
         let mut sections = vec![bare("top", top), card("ingredients", "Ingredients", ings), card("method", "Method", steps)]; if !r.notes.is_empty() { sections.push(card("notes", "Notes", vec![text(Tone::Plain, &r.notes)])); }
         let needed = r.ingredients.iter().filter(|i| stock::status(i, f, i.item_id.and_then(|x| self.item(x))).state != stock::State::Enough).count();
-        Screen { title: r.title.clone(), sections, tools: vec![key(Icon::ChefHat, "Cook it", act("cook").of(id)).when(!r.steps.is_empty() || !r.ingredients.is_empty()), menu_key(Icon::Ellipsis, "More", menu)],
+        // its title stands large on the page itself
+        Screen { sections, tools: vec![key(Icon::ChefHat, "Cook it", act("cook").of(id)).when(!r.steps.is_empty() || !r.ingredients.is_empty()), menu_key(Icon::Ellipsis, "More", menu)],
             foot: vec![button(if needed > 0 { format!("Add {needed} to the list") } else { "You have everything".into() }, act("needs").of(id)).strong().icon(Icon::ShoppingCart).when(needed > 0), button("I cooked this", act("cooked").of(id)).icon(Icon::ChefHat)], ..Screen::default() }
     }
     /// The recipe for somebody at the stove: large, one step at a time, and the screen stays on.

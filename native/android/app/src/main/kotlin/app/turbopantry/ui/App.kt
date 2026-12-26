@@ -102,7 +102,7 @@ private fun TopBar(s: JSONObject, desk: Desk, behind: LayerBackdrop, rest: () ->
     } else if (back != null) Row(Modifier.fillMaxWidth().then(if (apart) Modifier.padding(vertical = 3.dp) else Modifier.bar(behind).padding(6.dp)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         IconKey(R.drawable.ic_l_arrow_left, LocalWords.current.back, size = high) { rest(); desk.use(back) }
         val box = when { l.glass -> Modifier.height(high).glass(behind, 100.dp); l.expressive -> Modifier.height(high).clip(RoundedCornerShape(100.dp)).background(p.ex.s2); else -> Modifier.height(high) }
-        Row(Modifier.weight(1f).then(box).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) { Text(s.text("title"), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        if (s.text("title").isEmpty()) Spacer(Modifier.weight(1f)) else Row(Modifier.weight(1f).then(box).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) { Text(s.text("title"), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         keys()
     }
 }

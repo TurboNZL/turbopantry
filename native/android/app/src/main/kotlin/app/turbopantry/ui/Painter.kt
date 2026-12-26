@@ -80,7 +80,9 @@ fun Page(m: Model, s: JSONObject, desk: Desk, room: PaddingValues) {
             fun whole(key: String, top: Dp, draw: @Composable LazyGridItemScope.() -> Unit) { n++; item(key, { GridItemSpan(maxLineSpan) }) { Box(Modifier.animateItem().padding(top = top)) { draw() } } }
             val pages = s.optJSONArray("parts_of").objects()
             if (s.act("back") == null && s.text("title").isNotEmpty()) whole("title", 0.dp) { Text(s.text("title"), Modifier.padding(start = 4.dp, bottom = 2.dp).semantics { heading() }, style = MaterialTheme.typography.headlineMedium) }
-            if (pages.isNotEmpty()) whole("pages", 4.dp) { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (o in pages) Chip(o.text("label"), o.text("id") == at) { s.act("go")?.let { desk.use(it, o.text("id")) } } } }
+            if (pages.isNotEmpty()) whole("pages", 4.dp) { val along = rememberScrollState(); val nth = pages.indexOfFirst { it.text("id") == at }
+                LaunchedEffect(nth, along.maxValue) { if (along.maxValue in 1..<Int.MAX_VALUE && pages.size > 1) along.animateScrollTo(along.maxValue * nth.coerceAtLeast(0) / (pages.size - 1)) } // the chosen one is in sight
+                Row(Modifier.horizontalScroll(along), horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (o in pages) Chip(o.text("label"), o.text("id") == at) { s.act("go")?.let { desk.use(it, o.text("id")) } } } }
             for ((i, x) in s.optJSONArray("sections").objects().withIndex()) {
                 val id = "$at ${x.text("id").ifEmpty { "$i" }}"; val title = x.text("title"); val parts = x.optJSONArray("parts").objects(); places[x.text("id")] = n
                 fun head() { if (title.isNotEmpty()) whole("$id title", 14.dp) { Text(title, Modifier.padding(start = 6.dp, bottom = 5.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = LocalPalette.current.muted) } }
@@ -214,7 +216,7 @@ fun LineRow(l: JSONObject, desk: Desk, edge: Edge?) {
     val hold: (() -> Unit)? = if (menu == null) null else ({ haptic.performHapticFeedback(HapticFeedbackType.LongPress); menus.open = MenuSpec(Rect(corner + finger.at, drop), items(menu, desk), l.text("title")) })
     Row(Modifier.fillMaxWidth().onGloballyPositioned { corner = it.positionInRoot() }.follow(finger).then(if (edge != null) Modifier.squeeze(source, 0.985f).card(shape) else Modifier).clip(shape).background(good)
         .then(if (act != null || hold != null) Modifier.combinedClickable(source, LocalIndication.current, enabled = !leaving, onLongClick = hold, onClick = { if (act != null) { if (l.optBoolean("leaves")) { haptic.performHapticFeedback(HapticFeedbackType.Confirm); leaving = true } else desk.use(act) } }) else Modifier)
-        .heightIn(min = 52.dp).padding(start = if (edge != null) 14.dp else 4.dp, end = 4.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        .heightIn(min = if (edge != null) 52.dp else 46.dp).padding(start = if (edge != null) 14.dp else 2.dp, end = 4.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         if (ticked != null) { Box(Modifier.semantics { stateDescription = if (ticked) "ticked" else "not ticked" }) { Mark(ticked) }; Spacer(Modifier.width(12.dp)) }
         else if (leaving) { Glyph(R.drawable.ic_l_check, null, Modifier.size(20.dp), p.good); Spacer(Modifier.width(10.dp)) }
         val value = l.text("value"); val note = l.text("note")
@@ -225,7 +227,7 @@ fun LineRow(l: JSONObject, desk: Desk, edge: Edge?) {
             Text(buildAnnotatedString { if (lead.isNotEmpty()) { withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(lead) }; append(" ") }; append(l.text("title")); if (long && note.isNotEmpty() && ticked != null) withStyle(SpanStyle(color = p.muted)) { append(", $note") } }, style = t.bodyLarge, fontWeight = if (long) null else FontWeight.Medium, textDecoration = struck, maxLines = if (long) 6 else if (l.has("amount")) 2 else 1, overflow = TextOverflow.Ellipsis)
             if (note.isNotEmpty() && !(long && ticked != null)) Text(note, style = t.bodySmall, color = p.muted, maxLines = if (long) 3 else 1, overflow = TextOverflow.Ellipsis)
         }
-        if (value.isNotEmpty()) Text(value, Modifier.padding(horizontal = 10.dp), style = t.labelLarge, color = mark ?: p.muted, maxLines = 1)
+        if (value.isNotEmpty()) Text(value, Modifier.padding(horizontal = 10.dp), style = t.labelLarge, color = if (note.isEmpty()) mark ?: p.muted else p.muted, maxLines = 1)
         if (!leaving) { l.optJSONObject("amount")?.let { AmountOf(it, desk) }; for (k in l.optJSONArray("keys").objects()) KeyOf(k, desk, bare = true) }
     }
 }
@@ -245,7 +247,13 @@ private fun Photo(url: String, modifier: Modifier) { val p = LocalPalette.curren
 
 // ---------- the parts ----------
 @Composable
-fun ColumnScope.Parts(m: Model, all: List<JSONObject>, desk: Desk) = all.forEachIndexed { i, p -> key(p.text("id").ifEmpty { p.optJSONObject("field")?.text("id") ?: p.text("label") }.ifEmpty { "$i" }, p.text("part")) { PartOf(m, p, desk) } }
+fun ColumnScope.Parts(m: Model, all: List<JSONObject>, desk: Desk) {
+    // rows that follow each other stand together, without the room between other parts
+    var i = 0
+    while (i < all.size) { val from = i; if (all[i].text("part") != PartKind.line.name) { One(m, all, i, desk); i++; continue }; while (i < all.size && all[i].text("part") == PartKind.line.name) i++; key("rows $from") { Column { for (k in from until i) One(m, all, k, desk) } } }
+}
+@Composable
+private fun ColumnScope.One(m: Model, all: List<JSONObject>, i: Int, desk: Desk) = all[i].let { p -> key(p.text("id").ifEmpty { p.optJSONObject("field")?.text("id") ?: p.text("label") }.ifEmpty { "$i" }, p.text("part")) { PartOf(m, p, desk) } }
 
 @Composable
 private fun ColumnScope.PartOf(m: Model, p: JSONObject, desk: Desk) {
