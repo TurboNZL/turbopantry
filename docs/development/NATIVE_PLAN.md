@@ -17,6 +17,31 @@ Written 2026-12-25 from the code at `422db86`. It follows TurboMusic's plan of t
 | App id and key | `turbonzl.turbopantry.android` and the TurboSuite key, from try-out 2 on. The old app has another id, so both can be installed | Owner, 2026-12-26 |
 | 3D kitchen and shop map | Both are wanted. The owner has built their kitchen, which must be kept; making the shop map is too hard today | Owner, 2026-12-26 |
 
+## The new design (2026-12-26)
+The owner found the try-out "so complex": it should replace Osta and AnyList, "with the additional functionality of not actually needing to check your pantry most of the time". What the native app does since then, instead of copying the old pages:
+
+| | |
+|---|---|
+| **Three places** | Shop (opens first), Cook, Kitchen. Settings is a key in the bar |
+| **The kitchen fills itself** | From what is ticked off and cooked. Got it, Running low or Out. Amounts only for things somebody chose to count |
+| **Guesses** | They change with time, always read as "probably" (a ring instead of a dot) and never take the place of what a person said. Buying something again starts it afresh |
+| **A recipe onto the list** | "Need" and "You probably have"; one tap moves a line across, and that counts as saying so |
+| **After cooking** | Nothing is asked. What was probably used up is marked, with Undo; what is counted goes down exactly |
+| **Shopping** | Ticked things wait in the trolley until Done shopping. A shop without a connection is kept on the phone and sent later, once |
+| **A shop's order** | Learned from the order things are ticked off. By hand stays possible |
+| **Maps** | The 3D kitchen as the owner built it gets a place in Kitchen; the shop map draws itself from the learned order. Not built yet |
+
+**The rules** (`kitchen.rs`, `walk.rs`; questions and answers in `native/vectors/{kitchen,walk}.json`, written by hand because they began here):
+- How long something lasts is the middle of the last six gaps between shops. No guess before it was bought three times or when the gaps have no pattern: then it only says when it was bought. After three times its usual time it says nothing any more, because it is probably no longer bought.
+- An order is learned in two steps: the parts of the shop, whole, then the groups inside each part. The last eight trips count, one vote each. A hand-made order takes two trips to change.
+- A trip teaches nothing when it has fewer than four ticks or three groups, took under two minutes, or when most ticks came within six seconds of each other (at the till, at home).
+- Where the order comes from is behind `walk::plan` (usual, by hand, learned), so another source can be added without touching a screen. No open database of supermarket floor plans was found, and no supermarket's service is read.
+- Cooking only marks what is bought to be used at once: meat, fish, salad, cream (out), milk and eggs (low).
+
+**The server** keeps facts and works out nothing (`packages/server/src/kitchen.ts`, `pair.ts`): when things were bought, what was said, the ticks of a trip. Only additions, and the database is copied to `turbopantry.db.before-<number>` first. **Not on `main` yet: that releases, and waits for the owner's yes.**
+
+**Known gaps:** the trolley is on one phone; somebody else in the house sees the lines until Done shopping. Adding to the list still needs a connection.
+
 ## What TurboPantry does today
 Four pages and a server. From reading the code, not from using every screen.
 
