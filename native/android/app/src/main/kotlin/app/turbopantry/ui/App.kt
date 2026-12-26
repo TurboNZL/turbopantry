@@ -19,13 +19,11 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -42,10 +40,34 @@ import org.json.JSONObject
 import turbonzl.kit.*
 
 @Composable
-fun App(m: Model) = KitTheme(m.look.text("style").ifEmpty { "liquid" }, m.look.text("palette").ifEmpty { "purple" }, m.look.optBoolean("follow", true), m.palettes) {
-    val menus = remember { Menus() }; val layers = remember { Layers() }
-    if (LocalLook.current.glass) LaunchedEffect(Unit) { GlassStage.open() }
-    CompositionLocalProvider(LocalMenus provides menus, LocalLayers provides layers) { Box(Modifier.fillMaxSize().background(LocalPalette.current.bg)) { m.window?.let { Shell(m, it, menus, layers) } } }
+fun App(m: Model) {
+    val join = m.window?.getJSONObject("screen")?.optJSONObject("join"); val chosen = m.look.text("style").ifEmpty { null }; val tour = rememberTour(chosen) // until somebody has chosen, the first screen shows what there is
+    KitTheme(if (join != null) tour.style else chosen ?: "liquid", m.look.text("palette").ifEmpty { "purple" }, m.look.optBoolean("follow", true), m.palettes) {
+        val menus = remember { Menus() }; val layers = remember { Layers() }
+        if (LocalLook.current.glass) LaunchedEffect(Unit) { GlassStage.open() }
+        CompositionLocalProvider(LocalMenus provides menus, LocalLayers provides layers) { Box(Modifier.fillMaxSize().background(LocalPalette.current.bg)) { m.window?.let { if (join != null) First(m, it.getJSONObject("screen"), join, tour, layers) else Shell(m, it, menus, layers) } } }
+    }
+}
+
+private val THINGS = listOf(R.drawable.ic_l_chef_hat, R.drawable.ic_l_shopping_cart, R.drawable.ic_l_refrigerator, R.drawable.ic_l_book_open, R.drawable.ic_l_timer, R.drawable.ic_l_store, R.drawable.ic_l_package, R.drawable.ic_l_clipboard_list).map { Thing(it) }
+/** The first screen. The kit draws it; how far it is, and every sentence about this app, comes from the core. */
+@Composable
+private fun First(m: Model, s: JSONObject, j: JSONObject, tour: Tour, layers: Layers) {
+    val behind = rememberLayerBackdrop(); val desk = remember { Desk { a, v, f -> m.use(a, v, f) } }; fun use(what: String, v: Any? = null) = j.act(what)?.let { m.use(it, v, desk.fields.toMap()) }
+    val how = j.optJSONArray("how").words(); val words = remember(how) { ConnectWords(j.text("app"), line = j.text("line"), how = how.zip(HowPicture.entries) { t, p -> How(p, t) }) }
+    val state = when (Step.valueOf(j.text("step"))) { Step.welcome -> Joining.Welcome; Step.working -> Joining.Working(j.text("found").ifEmpty { null }); Step.done -> Joining.Done(j.text("found")); Step.failed -> Joining.Failed(j.text("why"), j.text("fix"), j.text("detail")) { use("help") } }
+    BackHandler { m.ask("back") }
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().then(if (layers.all.any { !it.leaving }) Modifier.clearAndSetSemantics { } else Modifier).layerBackdrop(behind)) {
+            ConnectPage(words, state, THINGS, scan = { use("scan") }, code = { t -> m.wrong(t).also { if (it == null) j.act("code")?.let { a -> m.use(a, null, mapOf("code" to t)) } } }, copy = { use("copy", it) }, back = { use("back") }, opened = { use("opened", tour.style) }, tour = tour, other = { Parts(m, j.optJSONArray("other").objects(), desk) }) { size ->
+                // the emblem fills only the middle of its drawing
+                Box(Modifier.size(size), contentAlignment = Alignment.Center) { Image(painterResource(R.drawable.ic_launcher_foreground), j.text("app"), Modifier.requiredSize(size * (108f / 55f))) }
+            }
+        }
+        Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)) { Notice(m.said?.text, behind, "Undo", null) { m.hush() } }
+        s.optJSONObject("sheet")?.let { x -> key(x.text("key")) { val own = remember { Desk { a, v, f -> m.use(a, v, f) } }; SheetOf(m, x, own) } }
+        LayerHost(layers, behind)
+    }
 }
 
 @Composable
@@ -58,9 +80,7 @@ private fun Shell(m: Model, w: JSONObject, menus: Menus, layers: Layers) {
     fun rest() { keyboard?.hide(); nowhere.requestFocus() }
     val activity = LocalActivity.current as? MainActivity; DisposableEffect(full) { activity?.awake(full); onDispose { activity?.awake(false) } }
     BackHandler { m.ask("back") }
-    // the kit's Stepper lets go of its field by clearing the focus, and that would open the keyboard on the first field of the page: it goes to nowhere instead
-    val focus = LocalFocusManager.current; val calm = remember(focus) { object : FocusManager by focus { override fun clearFocus(force: Boolean) { keyboard?.hide(); nowhere.requestFocus() } } }
-    CompositionLocalProvider(LocalFocusManager provides calm) { Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) {
         // clearing the focus would only give it to the first field on the screen: it goes here instead
         Box(Modifier.size(0.dp).focusRequester(nowhere).focusable())
         val under = if (layers.all.any { !it.leaving }) Modifier.clearAndSetSemantics { } else Modifier // under a sheet the page cannot be reached, by a screen reader either
@@ -91,7 +111,7 @@ private fun Shell(m: Model, w: JSONObject, menus: Menus, layers: Layers) {
         s.optJSONObject("sheet")?.let { x -> key(x.text("key")) { val own = remember { Desk { a, v, f -> m.use(a, v, f) } }; SheetOf(m, x, own) } }
         desk.waiting?.let { Question(it, desk) }
         LayerHost(layers, behind); MenuHost(menus, behind) // over everything else
-    } }
+    }
 }
 private data class Place(val key: String, val depth: Int, val tab: Int)
 

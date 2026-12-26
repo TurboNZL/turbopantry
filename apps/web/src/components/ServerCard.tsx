@@ -103,28 +103,33 @@ export function PairCard() {
     updateSettings({ serverUrl: p.url === window.location.origin ? '' : p.url, token: p.token, cfAccessId: p.access?.id ?? '', cfAccessSecret: p.access?.secret ?? '' });
     setEntered(''); setScanning(false); say('Connected.');
   }
+  /** One press shows the code. Only when it cannot be made without asking something does it ask. */
+  const press = () => { setMade(null); if (!open && settings.token && addr.trim()) void make(); setOpen(!open); };
   return (
     <Section title="Pair a device">
-      <button className="btn" aria-expanded={open} onClick={() => setOpen((o) => !o)}><Smartphone size={15} className="mr-1.5 inline" />Pair a device</button>
+      <p className="text-sm text-muted">Use TurboPantry on your phone: press the button and point the phone at the code.</p>
+      <button className="btn btn-accent" aria-expanded={open} onClick={press}><Smartphone size={15} className="mr-1.5 inline" />Pair a device</button>
       {open && (
         <div className="space-y-4 rounded-theme border border-line p-3 text-sm">
           <div className="space-y-2">
-            <div className="font-medium">Send this connection to another device</div>
             {settings.token ? <>
-              <label className="block space-y-1"><span>Address the other device should use</span><input className="input" placeholder="https://pantry.example.com" value={addr} onChange={(e) => { setAddr(e.target.value); setMade(null); }} autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>
-              <p className="text-xs text-muted">Use the address that works from where that device will be (the tunnel address for a phone on mobile data, not a home-network one). The code holds the address, a sign-in made just for that device and, when this address needs one, the Cloudflare Access service token.</p>
-              <input className="input h-11" placeholder="Name this device, e.g. Mum's phone" aria-label="Device name" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={60} />
-              {needs && <div className="grid gap-2"><p className="text-xs text-warn">This address is behind Cloudflare Access. Fill in a service token (Cloudflare Zero Trust › Access › Service credentials, with a policy whose action is Service Auth). The server keeps it for the next codes.</p>
-                <input className="input h-11" placeholder="Client ID" aria-label="Service token client ID" value={token.id} onChange={(e) => setToken({ ...token, id: e.target.value })} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
-                <input className="input h-11" type="password" placeholder="Client secret" aria-label="Service token client secret" value={token.secret} onChange={(e) => setToken({ ...token, secret: e.target.value })} autoComplete="off" /></div>}
-              <button className="btn btn-accent" onClick={() => void make()}>Make a code</button>
               {made && <div className="space-y-2">
-                <img src={made.qr} alt="QR code with the pairing code" className="mx-auto h-56 w-56 rounded-theme bg-white p-1" />
-                <p className="text-center text-xs text-muted">On the other device: Pair a device › Scan a QR code.</p>
-                <textarea readOnly className="input font-mono text-xs" rows={3} value={made.code} aria-label="Pairing code" onFocus={(e) => e.currentTarget.select()} />
-                <div className="flex flex-wrap gap-2"><button className="btn" onClick={() => void copy(made.code, 'Code')}>Copy code</button>{addr.trim() && <button className="btn" onClick={() => void copy(pairLink(addr.trim(), made.code), 'Link')}>Copy link</button>}</div>
-                <p className="text-xs text-warn">The code is a password: whoever has it (or photographs the QR code) can read and change your pantry. It is shown once; send it only to yourself.</p>
+                <img src={made.qr} alt="The code to scan" className="mx-auto h-56 w-56 rounded-theme bg-white p-1" />
+                <p className="text-center">On your phone, open TurboPantry and press <strong>Scan the code</strong>.</p>
+                <p className="text-center text-xs text-warn">Whoever has this code can see and change your kitchen. Show it only to your own devices. It is shown once.</p>
               </div>}
+              {needs && <div className="grid gap-2"><p className="text-warn">This address has a lock in front of it (Cloudflare Access), so the code needs its key, once. The server keeps it for the next codes.</p>
+                <p className="text-xs text-muted">Cloudflare Zero Trust › Access › Service credentials, with a policy whose action is Service Auth.</p>
+                <input className="input h-11" placeholder="Client ID" aria-label="Service token client ID" value={token.id} onChange={(e) => setToken({ ...token, id: e.target.value })} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+                <input className="input h-11" type="password" placeholder="Client secret" aria-label="Service token client secret" value={token.secret} onChange={(e) => setToken({ ...token, secret: e.target.value })} autoComplete="off" />
+                <button className="btn btn-accent" onClick={() => void make()}>Show the code</button></div>}
+              <details className="space-y-2" open={!addr.trim() || undefined}><summary className="cursor-pointer font-medium">Other ways to connect</summary>
+                {made && <div className="mt-2 space-y-2"><textarea readOnly className="input font-mono text-xs" rows={3} value={made.code} aria-label="The code to type" onFocus={(e) => e.currentTarget.select()} />
+                  <div className="flex flex-wrap gap-2"><button className="btn" onClick={() => void copy(made.code, 'Code')}>Copy code</button>{addr.trim() && <button className="btn" onClick={() => void copy(pairLink(addr.trim(), made.code), 'Link')}>Copy link</button>}</div></div>}
+                <label className="mt-2 block space-y-1"><span>Address the other device should use</span><input className="input" placeholder="https://pantry.example.com" value={addr} onChange={(e) => { setAddr(e.target.value); setMade(null); }} autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>
+                <p className="text-xs text-muted">It has to work from where that device will be: an address of your home network does not work on mobile data.</p>
+                <input className="input h-11" placeholder="Name this device, e.g. Mum's phone" aria-label="Device name" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={60} />
+                <button className="btn" onClick={() => void make()}>{made ? 'Make another code' : 'Show the code'}</button></details>
               {devices.length > 0 && <ul className="divide-y divide-line rounded-theme border border-line">{devices.map((d) => (
                 <li key={d.id} className="flex min-h-[3rem] items-center justify-between gap-2 px-3"><span className="min-w-0"><span className="block truncate font-medium">{d.label || 'Paired device'}</span><span className="block text-xs text-muted">{d.lastUsed ? `Last used ${new Date(d.lastUsed).toLocaleDateString()}` : 'Not used yet'}</span></span>
                   <button className="btn btn-ghost flex h-10 w-10 items-center justify-center !p-0" aria-label={`Remove ${d.label || 'device'}`} onClick={() => void new Api(settings).revokeDevice(d.id).then(load).catch((e: Error) => say(e.message))}><Trash2 size={16} /></button></li>))}</ul>}

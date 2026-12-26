@@ -72,6 +72,8 @@ class Model(private val app: Application) : AndroidViewModel(app) {
         waiting?.cancel(); val again = w.optDouble("again"); if (!again.isNaN()) waiting = viewModelScope.launch { delay((again - System.currentTimeMillis()).toLong().coerceIn(20, 60_000)); waiting = null; now("tick") }
     }
     fun use(a: JSONObject, value: Any?, fields: Map<String, String>) = ask("act", json("act" to a.text("act"), "of" to a.opt("of"), "value" to value, "fields" to JSONObject(fields)))
+    /** What is wrong with a code somebody typed, or null. The core answers this at once and changes nothing. */
+    fun wrong(code: String): String? = JSONObject(Rust.core("code", json("text" to code).toString())).text("wrong").ifEmpty { null }
     fun hush() { said = null }
     private fun say(text: String, undo: JSONObject? = null) { said = Said(text, undo); hush?.cancel(); hush = viewModelScope.launch { delay(if (undo != null) 9000 else 4500); said = null } }
 

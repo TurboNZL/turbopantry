@@ -26,7 +26,7 @@ import java.io.ByteArrayOutputStream
 
 class MainActivity : ComponentActivity() {
     private val model: Model by viewModels()
-    private val scanner = registerForActivityResult(ScanContract()) { r -> r.contents?.let { model.ask("link", json("text" to it)) } }
+    private val scanner = registerForActivityResult(ScanContract()) { r -> r.contents?.let { model.ask("link", json("text" to it, "scanned" to true)) } }
     private val asker = registerForActivityResult(ActivityResultContracts.RequestPermission()) { } // without it the timers still ring in the app
     private val chooser = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> lifecycleScope.launch { model.photo(u?.let { withContext(Dispatchers.IO) { small(it) } }) } }
 

@@ -13,9 +13,20 @@ pub struct Window { pub key: String, pub depth: usize, pub tab: String, pub tabs
 #[derive(Clone, Debug, Serialize)]
 pub struct Tab { pub id: String, pub label: String, pub icon: Icon, #[serde(skip_serializing_if = "String::is_empty")] pub count: String }
 
+/// The first screen, drawn by the kit (ConnectPage). `why`: one plain sentence; `fix` and `help`: the one button that helps; `detail`: for whoever is asked to help,
+/// folded away. `code`: takes what was typed; `other`: for the few who have an address and a token.
+#[derive(Clone, Debug, Serialize)]
+pub struct Join { pub step: Step, pub app: String, pub line: String, pub how: Vec<String>, #[serde(skip_serializing_if = "String::is_empty")] pub found: String, #[serde(skip_serializing_if = "String::is_empty")] pub why: String, #[serde(skip_serializing_if = "String::is_empty")] pub fix: String, #[serde(skip_serializing_if = "Option::is_none")] pub help: Option<Act>, #[serde(skip_serializing_if = "String::is_empty")] pub detail: String, pub other: Vec<Part>, pub scan: Act, pub code: Act, pub copy: Act, pub back: Act, pub opened: Act }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, VariantNames)]
+#[serde(rename_all = "camelCase")]
+#[strum(serialize_all = "camelCase")]
+pub enum Step { #[default] Welcome, Working, Done, Failed }
+
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Screen {
     pub title: String,
+    /// Instead of everything else.
+    #[serde(skip_serializing_if = "Option::is_none")] pub join: Option<Join>,
     /// The way back, on a page that was opened from another.
     #[serde(skip_serializing_if = "Option::is_none")] pub back: Option<Act>,
     /// Over the whole screen, without the dock, and the screen stays on.

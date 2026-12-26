@@ -36,9 +36,9 @@ fn because(s: &Status) -> String { match (s.guess && !matches!(s.state, State::U
 
 impl Core {
     pub fn window(&self) -> Window {
-        let open = self.stay().map_or_else(|| self.list.iter().filter(|e| !self.in_trolley(e.id)).count(), |s| s.things.iter().filter(|t| t.got.is_none()).count()); let place = self.stack.last(); let tab = self.tab();
+        let open = self.stay().map_or_else(|| self.list.iter().filter(|e| !self.in_trolley(e.id)).count(), |s| s.things.iter().filter(|t| t.got.is_none()).count()); let place = self.stack.last(); let tab = self.tab(); let out = self.server.is_none() || self.joining.is_some() || self.shut.is_some() || self.entering;
         let (key, mut screen) = match place {
-            _ if self.server.is_none() => ("connect".into(), self.connecting()),
+            _ if out => ("connect".into(), self.connecting()),
             Some(Place::Recipe(id)) => (format!("recipe {id}"), self.recipe_page(*id)),
             Some(Place::Cook(id)) => (format!("cook {id}"), self.cooking(*id)),
             Some(Place::Import) => (format!("import {}", self.drafts * u64::from(self.draft.is_some())), self.form_page("Import a recipe")),
@@ -47,11 +47,11 @@ impl Core {
             _ if self.old => ("old".into(), self.outdated()),
             None => (tab.into(), match tab { "cook" => self.recipes_page(), "kitchen" => self.kitchen(), _ => self.shopping() }),
         };
-        if place.is_some() && self.server.is_some() { screen.back = Some(act("back")); }
+        if place.is_some() && !out { screen.back = Some(act("back")); }
         screen.sheet = self.sheet.as_ref().and_then(|s| self.sheet_of(s));
         Window {
-            key, depth: self.stack.len(), tab: if self.server.is_none() { String::new() } else if tab == "settings" { if self.tab.is_empty() { "shop".into() } else { self.tab.clone() } } else { tab.into() },
-            tabs: if self.server.is_some() { TABS.iter().map(|(id, l, i)| Tab { id: (*id).into(), label: (*l).into(), icon: *i, count: if *id == "shop" && open > 0 { open.to_string() } else { String::new() } }).collect() } else { vec![] },
+            key, depth: self.stack.len(), tab: if out { String::new() } else if tab == "settings" { if self.tab.is_empty() { "shop".into() } else { self.tab.clone() } } else { tab.into() },
+            tabs: if !out { TABS.iter().map(|(id, l, i)| Tab { id: (*id).into(), label: (*l).into(), icon: *i, count: if *id == "shop" && open > 0 { open.to_string() } else { String::new() } }).collect() } else { vec![] },
             screen, running: self.timers.iter().map(|t| self.timer(t)).collect(), again: self.wait(),
         }
     }
@@ -310,7 +310,7 @@ impl Core {
                 let r = self.recipes.iter().find(|r| r.id == *id)?; let mut p: Vec<Part> = self.groups.iter().map(|g| { let on = r.group_ids.contains(&g.id); Line { id: format!("group {}", g.id), title: g.name.clone(), note: count(g.count as usize, "recipe"), ticked: Some(on), act: Some(act("inGroup").of(json!([id, g.id]))), keys: vec![key(Icon::Trash2, format!("Delete the group {}", g.name), act("deleteGroup").of(g.id).after(format!("Delete the group “{}”?", g.name), "Its recipes stay.", "Delete"))], ..Line::default() }.into() }).collect();
                 p.push(field("group", "New group", "", Typing::Title)); p.push(button("Make it", act("newGroup")).part()); ("Groups".into(), p, vec![])
             }
-            Sheet::Connect(s) => ("Connect this phone?".into(), vec![text(Tone::Plain, format!("It will connect to {}{}. Only say yes if you made this code yourself.", s.url, if s.access.is_some() { ", with a Cloudflare Access service token" } else { "" }))].into_iter().chain((self.server.is_some()).then(|| quiet("It replaces the connection this phone has now."))).collect(), vec![button("Connect", act("connect")).strong()]),
+            Sheet::Connect(s) => ("Connect this phone?".into(), vec![text(Tone::Plain, format!("It will connect to {}. Only say yes if you made this code yourself.", s.url))].into_iter().chain((self.server.is_some()).then(|| quiet("It replaces the connection this phone has now."))).collect(), vec![button("Connect", act("connect")).strong()]),
             Sheet::Pairing(None) => {
                 let s = self.server.as_ref()?; let mut p: Vec<Part> = wrong().into_iter().collect(); if !self.busy.is_empty() { p.push(Part::Busy { text: self.busy.clone() }); }
                 p.extend([field("address", "Address the other device should use", &s.url, Typing::Address), quiet("Use the one that works from where that device will be."), field("device", "What to call it", "", Typing::Title)]); ("Pair another device".into(), p, vec![button("Make a code", act("makeCode")).strong()])
@@ -374,12 +374,12 @@ impl Core {
         d.push(button("Pair another device", act("pairing")).icon(Icon::Smartphone).part()); v.push(card("devices", "Paired devices", d)); v
     }
     fn connecting(&self) -> Screen {
-        let mut v = vec![]; if !self.wrong.is_empty() { v.push(bare("wrong", vec![text(Tone::Bad, &self.wrong)])); } if !self.busy.is_empty() { v.push(bare("busy", vec![Part::Busy { text: self.busy.clone() }])); }
-        let ok = self.busy.is_empty();
-        if self.old { v.push(how_to_update()); }
-        v.push(card("code", "Pair with a code", vec![quiet("In TurboPantry in your browser, open Settings > Server > Pair a device and make a code."), Part::Buttons { buttons: vec![button("Scan it", act("scan")).strong().icon(Icon::ScanLine).when(ok)] }, field("code", "Or paste the code", "", Typing::Code), button("Pair", act("pair")).when(ok).part()]));
-        v.push(card("token", "Or sign in with a token", vec![field("address", "Server address", "", Typing::Address), field("token", "Access token", "", Typing::Secret), field("accessId", "Cloudflare Access client ID, if it has one", "", Typing::Code), field("accessSecret", "Cloudflare Access client secret", "", Typing::Secret), button("Sign in", act("signIn")).when(ok).part()]));
-        Screen { title: "TurboPantry".into(), sections: v, ..Screen::default() }
+        let mut other: Vec<Part> = vec![quiet("For whoever set TurboPantry up. It is all in the code, so with a code none of this is needed.")]; if !self.wrong.is_empty() { other.push(text(Tone::Bad, &self.wrong)); }
+        other.extend([field("address", "Server address", "", Typing::Address), field("token", "Access token", "", Typing::Secret), field("accessId", "Cloudflare Access client ID, if it has one", "", Typing::Code), field("accessSecret", "Cloudflare Access client secret", "", Typing::Secret), button("Sign in", act("signIn")).part()]);
+        let step = if self.entering { Step::Done } else if self.shut.is_some() { Step::Failed } else if self.joining.is_some() { Step::Working } else { Step::Welcome }; let kitchen = || "Your kitchen".to_string(); let shut = self.shut.as_ref();
+        Screen { title: "TurboPantry".into(), join: Some(Join { step, app: "TurboPantry".into(), line: "Open TurboPantry on your computer and choose Pair a device.".into(), how: ["Open TurboPantry on your computer.", "Go to Settings, then Server, and choose Pair a device.", "Point this phone at the code it shows."].map(Into::into).into(),
+            found: if self.entering || self.met { kitchen() } else { String::new() }, why: shut.map(|s| s.why.clone()).unwrap_or_default(), fix: shut.map(|s| s.fix.into()).unwrap_or_default(), help: shut.map(|s| s.help.clone()), detail: shut.map(|s| s.detail.clone()).unwrap_or_default(),
+            other, scan: act("scan"), code: act("pair"), copy: act("copy"), back: act("stay"), opened: act("entered") }), ..Screen::default() }
     }
     /// "2026-12-25T04:00:00Z" is "25 Dec 2026" where the phone is.
     fn date(&self, t: f64) -> String { let (_, m, d) = civil(crate::away::day(t, self.offset)); format!("{d} {}", ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][m as usize - 1]) }

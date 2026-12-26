@@ -19,6 +19,7 @@ import { useEasy } from '../lib/easy.ts';
 import { useState } from 'react';
 import { ErrorBoundary } from '../components/ErrorBoundary.tsx';
 import { cn } from '../lib/cn.ts';
+import { useStore } from '../lib/store.ts';
 
 const TABS = [{ id: 'look', label: 'Appearance' }, { id: 'items', label: 'Items' }, { id: 'duplicates', label: 'Duplicates' }, { id: 'stores', label: 'Stores' }, { id: 'kitchen', label: 'Kitchen' }, { id: 'server', label: 'Server' }, { id: 'guides', label: 'Guides' }];
 
@@ -26,6 +27,7 @@ const TABS = [{ id: 'look', label: 'Appearance' }, { id: 'items', label: 'Items'
 export function SettingsPage() {
   const [params, setParams] = useSearchParams();
   const easy = useEasy();
+  const { settings } = useStore();
   const [more, setMore] = useState(false);
   const tab = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab')! : 'look';
   // easy mode keeps a few tabs; the advanced ones appear when asked for (or when a link goes straight to one)
@@ -53,7 +55,7 @@ export function SettingsPage() {
       {tab === 'duplicates' && <DuplicatesTab />}
       {tab === 'stores' && <StoresTab />}
       {tab === 'kitchen' && <KitchenTab />}
-      {tab === 'server' && <><AppUpdatesCard /><NotificationsCard /><ServerUpdateCard /><ServerCard /><PairCard /><InstagramCard /><Section title="Feedback toolbar"><FeedbackCard /></Section></>}
+      {tab === 'server' && <>{settings.token && <PairCard />}<AppUpdatesCard /><NotificationsCard /><ServerUpdateCard /><ServerCard />{!settings.token && <PairCard />}<InstagramCard /><Section title="Feedback toolbar"><FeedbackCard /></Section></>}
       {tab === 'guides' && <GuidesTab />}
       </ErrorBoundary>
     </div>

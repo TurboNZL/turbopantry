@@ -32,6 +32,12 @@ pub fn decode_pair_code(raw: &str) -> Option<Server> {
     Some(Server { url, token: r.t, access: r.i.zip(r.s).filter(|(i, s)| !i.is_empty() && !s.is_empty()).map(|(id, secret)| Access { id, secret }) })
 }
 /// Without the slash at the end; None when it is no web address. Empty stays empty.
+/// Whether an address only works at home: a private number, a name of the home network, or this machine.
+pub fn only_at_home(url: &str) -> bool {
+    let host = url.split("://").last().unwrap_or("").split('/').next().unwrap_or("").rsplit_once(':').filter(|(_, p)| p.bytes().all(|b| b.is_ascii_digit())).map_or_else(|| url.split("://").last().unwrap_or("").split('/').next().unwrap_or(""), |(h, _)| h).trim_matches(['[', ']']).to_lowercase();
+    let n: Vec<u8> = host.split('.').filter_map(|x| x.parse().ok()).collect(); if host.split('.').count() == 4 && n.len() == 4 { return matches!((n[0], n[1]), (10 | 127, _) | (192, 168) | (172, 16..=31) | (169, 254)); }
+    host.starts_with("fe80:") || host.starts_with("fd") && host.contains(':') || host == "::1" || !host.contains('.') && !host.contains(':') || [".local", ".lan", ".home", ".home.arpa", ".internal"].iter().any(|e| host.ends_with(e))
+}
 pub fn tidy_address(url: &str) -> Option<String> {
     let u = trim(url).trim_end_matches('/'); let low = u.to_ascii_lowercase(); let host = low.strip_prefix("https://").or_else(|| low.strip_prefix("http://"));
     (u.is_empty() || host.is_some_and(|h| h.starts_with(|c| c != '/' && !is_space(c)))).then(|| u.into())

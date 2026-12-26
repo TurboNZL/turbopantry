@@ -116,6 +116,11 @@ fn cooking_with_one_item_on_two_lines() {
 }
 // These two rules began here, not in the TypeScript: their questions and answers are written by hand.
 #[test]
+fn addresses_that_only_work_at_home() {
+    for a in ["http://192.168.1.20:47900", "http://10.0.2.2:80/", "http://172.20.0.1", "http://pantry.local:47900", "http://raspberrypi:47900", "http://127.0.0.1:1", "http://[fe80::1]:80", "http://[::1]:80"] { assert!(words::only_at_home(a), "{a}"); }
+    for a in ["https://pantry.example.com", "http://172.32.0.1", "http://100.64.0.3:47900", "https://10.example.org", "http://[2001:db8::1]:80", "https://localhost.example.org"] { assert!(!words::only_at_home(a), "{a}"); }
+}
+#[test]
 fn away_() {
     use pantry_core::away::*; const NOW: f64 = 1_798_000_000_000.0; let st = |a: &[Value]| t::<Stay>(a, 0);
     check("away", |name, a| match name {

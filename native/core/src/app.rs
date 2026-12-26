@@ -58,6 +58,9 @@ impl Topic {
 pub(crate) enum Back { Nothing, Line(Entry, usize), Changed(Entry), Known(Vec<(i64, Option<Known>)>), Trip(String) }
 /// What a good answer leads to.
 pub(crate) enum Then { Nothing, Say(String), Undoable(String, Act), Load, Added(String), States(String), Trip(String), Health, Shop, Saved, Photo, Import, Linked(usize), Learned, Brought, Code, Knock(Server), Connect(Server), Close, Found(String) }
+/// Why connecting did not work: a plain sentence, the one button that helps, and what somebody who helps wants to know.
+#[derive(Clone, Debug)]
+pub(crate) struct Shut { pub why: String, pub fix: &'static str, pub help: Act, pub detail: String }
 struct Job { topics: Vec<Topic>, load: bool, back: Back, then: Then }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -91,6 +94,8 @@ pub struct Core {
     /// What the server found for the words typed: it also looks at ingredients of recipes this phone never opened.
     pub(crate) found: (String, Vec<i64>), pub(crate) servings: BTreeMap<i64, f64>, pub(crate) ticked: BTreeSet<(i64, usize)>, pub(crate) cook: Cook, pub(crate) timers: Vec<Timer>, pub(crate) draft: Option<Draft>, pub(crate) drafts: u64, pub(crate) busy: String, pub(crate) wrong: String, /// The server is older than this app can use.
     pub(crate) old: bool,
+    /// On the way in: where to, whether TurboPantry answered there, why it did not work, and the moment of success before the app opens.
+    pub(crate) joining: Option<Server>, pub(crate) met: bool, pub(crate) shut: Option<Shut>, pub(crate) entering: bool,
     /// A recipe on its way out: items still to make, then the recipe itself.
     saving: Option<(Recipe, Vec<Choice>)>,
 }
@@ -110,7 +115,8 @@ impl Core {
             "event" => self.event(a["topic"].as_str().unwrap_or(""), a["by"].as_str(), a["seen"] == true),
             "wake" => if self.server.is_some() { self.load_all(); },
             "tick" => self.tick(),
-            "link" => self.link(a["text"].as_str().unwrap_or("")),
+            "link" => self.link(a["text"].as_str().unwrap_or(""), a["scanned"] == true),
+            "code" => return json!({ "wrong": Self::read_code(a["text"].as_str().unwrap_or("")).err() }).to_string(),
             "back" => self.back(),
             _ => return json!({ "error": format!("no question {name}") }).to_string(),
         }
@@ -253,6 +259,8 @@ impl Core {
 
     // ---------- going about ----------
     fn back(&mut self) {
+        if self.entering { return; }
+        if self.shut.is_some() || self.joining.is_some() { self.put_away(); return; }
         if self.sheet.is_some() { self.close(); }
         else if self.stack.pop().is_some() { self.left(); }
         else if self.server.is_some() && !self.typed().is_empty() { self.set_find(""); }
@@ -264,12 +272,22 @@ impl Core {
     /// What belongs to a page goes with it.
     fn left(&mut self) { self.wrong.clear(); self.busy.clear(); if !self.stack.iter().any(|p| matches!(p, Place::Import | Place::Edit(_))) { self.draft = None; self.saving = None; } }
     pub(crate) fn close(&mut self) { self.sheet = None; self.wrong.clear(); }
+    /// The address and the token in a code, or what is wrong with it.
+    fn read_code(text: &str) -> Result<Server, String> {
+        let code = text.split(['?', '&']).find_map(|p| p.strip_prefix("pair=")).map(percent).unwrap_or_else(|| trim(text).into());
+        match decode_pair_code(&code) { Some(s) if !s.url.is_empty() => Ok(s), Some(_) => Err("Something is missing from that code. Make a new one on your computer.".into()), None => Err("That is not a TurboPantry code. They start with TP1.".into()) }
+    }
     /// A link from another app, or what the camera read: a pairing code, or a recipe to import.
-    fn link(&mut self, text: &str) {
-        let code = text.split(['?', '&']).find_map(|p| p.strip_prefix("pair=")).map(percent).unwrap_or_else(|| text.into());
-        if let Some(s) = decode_pair_code(&code) { if s.url.is_empty() { self.say("That code has no address in it. Make one with the address filled in."); } else { self.open_sheet(Sheet::Connect(s)); } return; }
+    fn link(&mut self, text: &str, scanned: bool) {
+        match Self::read_code(text) {
+            // scanned on the first screen: that is what they came for. Anything else is asked about first, because somebody else may have sent it
+            Ok(s) => { if scanned && self.server.is_none() { self.connect(s); } else { self.open_sheet(Sheet::Connect(s)); } return; }
+            Err(why) if scanned && self.server.is_none() => { self.shut = Some(Shut { why, fix: "Scan again", help: act("scan"), detail: String::new() }); return; }
+            Err(why) if text.contains("pair=") || trim(text).starts_with("TP1-") => { self.say(why); return; }
+            Err(_) => {}
+        }
         let url = text.split(char::is_whitespace).find(|w| w.starts_with("http://") || w.starts_with("https://"));
-        if self.server.is_none() || (url.is_none() && trim(text).starts_with("TP1-")) || trim(text).is_empty() { self.say(if self.server.is_none() { "Connect to your server first" } else { "That is not a TurboPantry pairing code. It starts with TP1-" }); return; }
+        if self.server.is_none() || trim(text).is_empty() { self.say(if self.server.is_none() { "Connect this phone first, then share it again" } else { "There was nothing in that" }); return; }
         self.sheet = None; self.stack = vec![Place::Import]; self.draft = None; self.drafts += 1; self.wrong.clear();
         if let Some(u) = url { self.import(json!({ "url": u })); } else { self.import(json!({ "text": text })); }
     }
@@ -278,21 +296,26 @@ impl Core {
         if let Some(s) = self.server.clone() { self.request(&s, "POST", "/api/import", body, false, Job { topics: vec![], load: false, back: Back::Nothing, then: Then::Import }); }
     }
     fn connect(&mut self, s: Server) {
-        self.busy = "Connecting…".into(); self.wrong.clear(); self.old = false;
+        self.close(); self.busy.clear(); self.shut = None; self.met = false; self.joining = Some(s.clone());
         self.request(&s, "GET", "/api/health", Value::Null, false, Job { topics: vec![], load: false, back: Back::Nothing, then: Then::Knock(s.clone()) });
     }
+    fn put_away(&mut self) { self.shut = None; self.joining = None; }
     /// Whether the server can do what this app needs. A phone that was paired before learns it here.
     fn knock(&mut self) { if let Some(s) = self.server.clone() { self.request(&s, "GET", "/api/health", Value::Null, false, Job { topics: vec![], load: false, back: Back::Nothing, then: Then::Health }); } }
-    /// What stands in the way of connecting, and what to do about it.
+    /// What stands in the way of connecting, and what to do about it. The sentence and the button are for anybody; the detail is for whoever set the server up.
     fn shut(&mut self, s: &Server, status: u64, v: &Value) {
-        self.busy.clear();
-        self.wrong = match status {
-            0 => format!("Nothing answered at {}. Check the address, and that this phone can reach it: an address at home does not work on mobile data.", s.url),
-            300..=399 | 403 if v.is_null() => if s.access.is_some() { "Cloudflare Access refused the service token. Check in Cloudflare that it still exists and that its policy is Service Auth.".into() } else { "This address is behind Cloudflare Access, and the code has no service token in it. In TurboPantry in your browser, open Settings > Server, fill in the two Cloudflare Access fields, save, and make a new code.".into() },
-            401 => "The server answered, but does not know this sign-in. Make a new code and use that.".into(),
-            200..=299 => format!("Something answered at {}, but it is not TurboPantry.", s.url),
-            _ => problem(status, v),
+        if self.joining.as_ref() != Some(s) { return; } // they went back
+        let (scan, again) = (("Scan a new code", act("scan")), ("Try again", act("retry")));
+        let (why, (fix, help), detail) = match status {
+            0 if words::only_at_home(&s.url) => ("Your kitchen didn't answer. Is this phone on the wifi at home?".into(), again, format!("Nothing answered at {}. That address only works at home, not on mobile data.", s.url)),
+            0 => ("Your kitchen didn't answer. Is this phone online, and the computer with TurboPantry on?".into(), again, format!("Nothing answered at {}.", s.url)),
+            300..=399 | 403 if v.is_null() => if s.access.is_some() { ("This code isn't let in any more. Make a new one on your computer.".into(), scan, "Cloudflare Access refused the service token. Check in Cloudflare that it still exists and that its policy is Service Auth.".into()) } else { ("Something is missing from this code. Make a new one on your computer.".into(), scan, "This address is behind Cloudflare Access, and the code has no service token in it. In TurboPantry in your browser, open Settings > Server > Pair a device: it asks for the token when it is needed.".into()) },
+            401 => ("This code doesn't work any more. Make a new one on your computer.".into(), scan, format!("{} answered, but does not know this sign-in.", s.url)),
+            200..=299 if v["name"] == "TurboPantry" => ("TurboPantry on your computer needs an update first. Open it there, then choose Settings, Server and Update server.".into(), again, format!("{OLD} If the button is missing or fails, run this on the machine TurboPantry is on:\n{UPDATE}")),
+            200..=299 => ("That code leads to something else, not to TurboPantry.".into(), scan, format!("Something answered at {}, but it is not TurboPantry.", s.url)),
+            _ => ("Your kitchen answered, but something is wrong there. Try again in a moment.".into(), again, problem(status, v)),
         };
+        self.shut = Some(Shut { why, fix, help, detail });
     }
     /// Everything of the other server goes. The look stays.
     fn forget(&mut self) {
@@ -320,13 +343,13 @@ impl Core {
             Then::Brought => if let Some(id) = v["id"].as_i64() { self.brought(vec![id]); },
             Then::Code => { self.busy.clear(); if let Some(c) = v["code"].as_str() { self.open_sheet(Sheet::Pairing(Some(c.into()))); } }
             Then::Knock(s) => {
-                if v["name"] != "TurboPantry" { return self.shut(&s, 200, &v); }
-                if too_old(&v) { self.busy.clear(); self.old = true; self.wrong = OLD.into(); return; }
+                if v["name"] != "TurboPantry" || too_old(&v) { return self.shut(&s, 200, &v); }
+                if self.joining.as_ref() != Some(&s) { return; } self.met = true;
                 self.request(&s, "GET", "/api/status", Value::Null, false, Job { topics: vec![], load: false, back: Back::Nothing, then: Then::Connect(s.clone()) });
             }
             Then::Connect(s) => {
-                if !v["user"].is_string() { self.busy.clear(); self.wrong = NOT_OURS.into(); return; }
-                self.forget(); let k = json!(s); self.server = Some(s); self.keep("server", k); self.take(Topic::Status, v); self.tab = "shop".into(); self.keep_settings(); self.listen(); self.load_all(); self.say("Connected");
+                if !v["user"].is_string() { return self.shut(&s, 200, &Value::Null); } if self.joining.as_ref() != Some(&s) { return; }
+                self.forget(); let k = json!(s); self.server = Some(s); self.keep("server", k); self.take(Topic::Status, v); self.tab = "shop".into(); self.keep_settings(); self.listen(); self.load_all(); self.entering = true;
             }
             Then::Close => self.close(),
             Then::Found(q) => self.found = (q, v.as_array().into_iter().flatten().filter_map(|r| r["id"].as_i64()).collect()),
@@ -392,7 +415,7 @@ impl Core {
             "close" => self.close(),
             "find" => { let k = self.find_key(); self.find.entry(k).or_default().0 = word.into(); if self.tab() == "cook" { self.search(); } }
             "page" => { self.page = word.into(); self.page_opened(); }
-            "link" => self.link(word),
+            "link" => self.link(word, false),
             "enter" => self.enter(),
             "store" => { self.settings.store = of.as_i64(); self.keep_settings(); }
             "removeLine" => { self.close(); self.take_off(id); }
@@ -439,13 +462,16 @@ impl Core {
             "newShop" => { let n = of.as_str().map_or_else(|| field("shop"), Into::into); if !n.is_empty() { self.drafts += 1; self.close(); self.send("POST", "/api/stores", json!({ "name": n, "order": [] }), &[Topic::Shops], Back::Nothing, Then::Shop); } }
             "deleteShop" => { self.close(); if self.settings.store == Some(id) { self.settings.store = None; self.keep_settings(); } self.shops.retain(|s| s.id != id); self.send("DELETE", &format!("/api/stores/{id}"), Value::Null, &[Topic::Shops], Back::Nothing, Then::Nothing); }
             "scan" => self.deed(Deed::Scan, json!({})),
-            "pair" => { let c = field("code"); if c.is_empty() { return; } match decode_pair_code(c.split("pair=").last().map(percent).unwrap_or_default().as_str()) { Some(s) if !s.url.is_empty() => self.open_sheet(Sheet::Connect(s)), Some(_) => self.wrong = "That code has no address in it. Make one with the address filled in.".into(), None => self.wrong = "That is not a TurboPantry pairing code. It starts with TP1-".into() } }
+            "pair" => match Self::read_code(&field("code")) { Ok(s) => self.connect(s), Err(w) => self.wrong = w },
+            "retry" => if let Some(s) = self.joining.clone() { self.connect(s); },
+            "stay" => self.put_away(),
+            "entered" => { self.entering = false; if let (Some(l), None) = (value.as_str(), self.look.get("style")) { self.look.insert("style".into(), json!(l)); let v = json!(self.look); self.keep("look", v); } }
             "signIn" => { let access = Some(Access { id: field("accessId"), secret: field("accessSecret") }).filter(|a| !a.id.is_empty() && !a.secret.is_empty()); match words::tidy_address(&field("address")) { Some(url) if !url.is_empty() && !field("token").is_empty() => self.connect(Server { url, token: field("token"), access }), _ => self.wrong = "It needs the address, starting with http:// or https://, and the token.".into() } }
             "connect" => if let Some(Sheet::Connect(s)) = self.sheet.take() { self.connect(s); },
             "rename" => { let n = field("me"); if !n.is_empty() && n != self.user { self.send("PUT", "/api/me", json!({ "name": n }), &[Topic::Status], Back::Nothing, Then::Say(format!("You are {n} now"))); } }
             "pairing" => self.open_sheet(Sheet::Pairing(None)),
             "makeCode" => { let (l, a) = (field("device"), field("address")); match words::tidy_address(&a) { Some(a) if !a.is_empty() => { self.busy = "Making a code…".into(); let mut b = json!({ "address": a, "label": if l.is_empty() { "Paired device".into() } else { l } }); if let Some(x) = self.server.as_ref().and_then(|s| s.access.clone()) { b["accessId"] = json!(x.id); b["accessSecret"] = json!(x.secret); } self.send("POST", "/api/pair", b, &[Topic::Devices], Back::Nothing, Then::Code); } _ => self.wrong = "The address starts with http:// or https://".into() } }
-            "copy" => self.deed(Deed::Copy, json!({ "text": of, "said": "Copied" })),
+            "copy" => self.deed(Deed::Copy, json!({ "text": value.as_str().map_or(of.clone(), |v| json!(v)), "said": "Copied" })),
             "removeDevice" => { self.devices.retain(|d| d.id != id); self.send("DELETE", &format!("/api/devices/{id}"), Value::Null, &[Topic::Devices], Back::Nothing, Then::Nothing); }
             "disconnect" => self.forget(),
             "open" => self.deed(Deed::Open, json!({ "url": of })),
