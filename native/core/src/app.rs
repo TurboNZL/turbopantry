@@ -54,7 +54,7 @@ impl Topic {
 /// How to take a change back that did not get through.
 enum Back { Nothing, Stock(Vec<(i64, f64)>), Line(Entry, usize), Qty(i64, Option<f64>) }
 /// What a good answer leads to.
-enum Then { Nothing, Say(String), Undoable(String, Act), Load, Bought(Entry), FromRecipe, Cooked, Created, Saved, Photo, Import, Linked(usize), Learned, Code(String), Connect(Server), Close, Found(String) }
+enum Then { Nothing, Say(String), Undoable(String, Act), Load, Bought(Entry), FromRecipe, Cooked, Created, Saved, Photo, Import, Linked(usize), Learned, Code(String), Knock(Server), Connect(Server), Close, Found(String) }
 struct Job { topics: Vec<Topic>, load: bool, back: Back, then: Then }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -81,7 +81,8 @@ pub struct Core {
     // ---- what is open
     pub(crate) stack: Vec<Place>, pub(crate) sheet: Option<Sheet>, pub(crate) sheets: u64, pub(crate) find: BTreeMap<String, (String, u32)>, pub(crate) browse: bool, pub(crate) group: Option<i64>, pub(crate) page: String,
     /// What the server found for the words typed: it also looks at ingredients of recipes this phone never opened.
-    pub(crate) found: (String, Vec<i64>), pub(crate) outed: Vec<(i64, f64, f64)>, pub(crate) servings: BTreeMap<i64, f64>, pub(crate) ticked: BTreeSet<(i64, usize)>, pub(crate) cook: Cook, pub(crate) timers: Vec<Timer>, pub(crate) draft: Option<Draft>, pub(crate) drafts: u64, pub(crate) busy: String, pub(crate) wrong: String,
+    pub(crate) found: (String, Vec<i64>), pub(crate) outed: Vec<(i64, f64, f64)>, pub(crate) servings: BTreeMap<i64, f64>, pub(crate) ticked: BTreeSet<(i64, usize)>, pub(crate) cook: Cook, pub(crate) timers: Vec<Timer>, pub(crate) draft: Option<Draft>, pub(crate) drafts: u64, pub(crate) busy: String, pub(crate) wrong: String, /// The server is older than this app can use.
+    pub(crate) old: bool,
     /// A recipe on its way out: items still to make, then the recipe itself.
     saving: Option<(Recipe, Vec<Choice>)>,
 }
@@ -155,13 +156,14 @@ impl Core {
             if once_more { self.load(t); }
             return;
         }
+        if !good { if let Then::Knock(s) | Then::Connect(s) = &job.then { let s = s.clone(); return self.shut(&s, status, &v); } }
         if good { self.follow(job.then, v); } else { self.undo(job.back); self.failed(job.then, problem(status, &v)); }
         for t in job.topics { self.load(t); }
     }
     fn failed(&mut self, then: Then, why: String) {
         self.busy.clear();
         match then {
-            Then::Connect(_) | Then::Import | Then::Saved | Then::Linked(_) | Then::Close | Then::Code(_) => { self.wrong = why; self.saving = None; }
+            Then::Knock(_) | Then::Connect(_) | Then::Import | Then::Saved | Then::Linked(_) | Then::Close | Then::Code(_) => { self.wrong = why; self.saving = None; }
             Then::Found(_) => {} // what the phone knows is there already
             Then::Learned => self.save_on(), // a wording that could not be remembered is no reason to lose the recipe
             _ => self.say(why),
@@ -275,8 +277,19 @@ impl Core {
         if let Some(s) = self.server.clone() { self.request(&s, "POST", "/api/import", body, false, Job { topics: vec![], load: false, back: Back::Nothing, then: Then::Import }); }
     }
     fn connect(&mut self, s: Server) {
-        self.busy = "Connecting…".into(); self.wrong.clear();
-        self.request(&s, "GET", "/api/status", Value::Null, false, Job { topics: vec![], load: false, back: Back::Nothing, then: Then::Connect(s.clone()) });
+        self.busy = "Connecting…".into(); self.wrong.clear(); self.old = false;
+        self.request(&s, "GET", "/api/health", Value::Null, false, Job { topics: vec![], load: false, back: Back::Nothing, then: Then::Knock(s.clone()) });
+    }
+    /// What stands in the way of connecting, and what to do about it.
+    fn shut(&mut self, s: &Server, status: u64, v: &Value) {
+        self.busy.clear();
+        self.wrong = match status {
+            0 => format!("Nothing answered at {}. Check the address, and that this phone can reach it: an address at home does not work on mobile data.", s.url),
+            300..=399 | 403 if v.is_null() => if s.access.is_some() { "Cloudflare Access refused the service token. Check in Cloudflare that it still exists and that its policy is Service Auth.".into() } else { "This address is behind Cloudflare Access, and the code has no service token in it. In TurboPantry in your browser, open Settings > Server, fill in the two Cloudflare Access fields, save, and make a new code.".into() },
+            401 => "The server answered, but does not know this sign-in. Make a new code and use that.".into(),
+            200..=299 => format!("Something answered at {}, but it is not TurboPantry.", s.url),
+            _ => problem(status, v),
+        };
     }
     /// Everything of the other server goes. The look stays.
     fn forget(&mut self) {
@@ -307,6 +320,12 @@ impl Core {
             Then::Linked(i) => { if let (Some((r, c)), Some(id)) = (&mut self.saving, v["id"].as_i64()) { r.ingredients[i].item_id = Some(id); c[i] = Choice::Item { id, alias: false }; } self.save_on(); }
             Then::Learned => self.save_on(),
             Then::Code(address) => { self.busy.clear(); if let (Some(t), Some(s)) = (v["token"].as_str(), self.server.clone()) { self.open_sheet(Sheet::Pairing(Some(encode_pair_code(&Server { url: address, token: t.into(), access: s.access })))); } }
+            Then::Knock(s) => {
+                if v["name"] != "TurboPantry" { return self.shut(&s, 200, &v); }
+                // a server that cannot say its version (no git tags) gets the benefit of the doubt
+                let is = v["version"].as_str().unwrap_or(""); if version(is).is_some_and(|x| x < OLDEST) { self.busy.clear(); self.old = true; self.wrong = format!("Your server runs TurboPantry {}, which is older than this app can use. It needs {}.{}.{} or newer.", is.trim_start_matches('v'), OLDEST.0, OLDEST.1, OLDEST.2); return; }
+                self.request(&s, "GET", "/api/status", Value::Null, false, Job { topics: vec![], load: false, back: Back::Nothing, then: Then::Connect(s.clone()) });
+            }
             Then::Connect(s) => {
                 if !v["user"].is_string() { self.busy.clear(); self.wrong = NOT_OURS.into(); return; }
                 self.forget(); let k = json!(s); self.server = Some(s); self.keep("server", k); self.take(Topic::Status, v); self.settings.tab = "shopping".into(); self.keep_settings(); self.listen(); self.load_all(); self.say("Connected");
@@ -450,7 +469,7 @@ impl Core {
             "rename" => { let n = field("me"); if !n.is_empty() && n != self.user { self.send("PUT", "/api/me", json!({ "name": n }), &[Topic::Status], Back::Nothing, Then::Say(format!("You are {n} now"))); } }
             "pairing" => self.open_sheet(Sheet::Pairing(None)),
             "makeCode" => { let (l, a) = (field("device"), field("address")); match words::tidy_address(&a) { Some(a) if !a.is_empty() => { self.busy = "Making a code…".into(); self.send("POST", "/api/devices", json!({ "label": if l.is_empty() { "Paired device".into() } else { l } }), &[Topic::Devices], Back::Nothing, Then::Code(a)); } _ => self.wrong = "The address starts with http:// or https://".into() } }
-            "copy" => self.deed(Deed::Copy, json!({ "text": of, "said": "Code copied" })),
+            "copy" => self.deed(Deed::Copy, json!({ "text": of, "said": "Copied" })),
             "removeDevice" => { self.devices.retain(|d| d.id != id); self.send("DELETE", &format!("/api/devices/{id}"), Value::Null, &[Topic::Devices], Back::Nothing, Then::Nothing); }
             "disconnect" => self.forget(),
             "open" => self.deed(Deed::Open, json!({ "url": of })),
@@ -527,6 +546,12 @@ impl Core {
     }
 }
 
+/// The first server that answers everything this app asks (its last route, duplicates, came with it).
+const OLDEST: (u32, u32, u32) = (2026, 10, 17);
+/// "v2026.10.8-3-gabc" is 2026, 10, 8.
+fn version(s: &str) -> Option<(u32, u32, u32)> { let mut n = s.trim_start_matches('v').split(['.', '-']).map(|x| x.parse().ok()); Some((n.next()??, n.next()??, n.next()??)) }
+/// Finds the program and the account it belongs to by itself, whatever folder and account the installer used, and needs no rights of that account.
+pub(crate) const UPDATE: &str = "APP=$(dirname \"$(dirname \"$(systemctl show -p WorkingDirectory --value turbopantry)\")\"); sudo -u \"$(stat -c %U \"$APP\")\" -H bash \"$APP/scripts/update.sh\" --live && sudo systemctl restart turbopantry";
 const AWAY: &str = "The server could not be reached.";
 const NOT_OURS: &str = "That address did not answer like a TurboPantry server. If it sits behind Cloudflare Access, it needs the service token too.";
 /// What went wrong, in words.

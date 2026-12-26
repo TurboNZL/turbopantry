@@ -2,6 +2,7 @@
 //   cargo build --example ask && node --test test/live.test.mjs
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { createInterface } from 'node:readline';
 import { after, afterEach, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -40,9 +41,20 @@ async function phone() { const p = new Phone(); await p.do('start', { kept: {} }
 test('pairing: a wrong code, a wrong token, and the right one', async () => {
   const p = new Phone(); await p.do('start', { kept: {} }); let w = await p.see(); assert.equal(w.key, 'connect'); assert.deepEqual(w.tabs, []);
   w = await p.act('pair', undefined, undefined, { code: 'nonsense' }); assert.match(w.parts[0].text, /starts with TP1-/);
-  w = await p.act('pair', undefined, undefined, { code: pair(s.url, 'wrong') }); assert.match(w.screen.sheet.parts[0].text, /127\.0\.0\.1/); w = await p.act('connect'); assert.equal(w.key, 'connect'); assert.match(w.parts[0].text, /does not know this device/); assert.equal(p.kept.server, undefined);
-  w = await p.act('signIn', undefined, undefined, { address: 'http://127.0.0.1:1', token: 'x' }); assert.match(w.parts[0].text, /could not be reached/);
+  w = await p.act('pair', undefined, undefined, { code: pair(s.url, 'wrong') }); assert.match(w.screen.sheet.parts[0].text, /127\.0\.0\.1/); w = await p.act('connect'); assert.equal(w.key, 'connect'); assert.match(w.parts[0].text, /does not know this sign-in/); assert.equal(p.kept.server, undefined);
+  w = await p.act('signIn', undefined, undefined, { address: 'http://127.0.0.1:1', token: 'x' }); assert.match(w.parts[0].text, /Nothing answered at/);
   w = await p.act('signIn', undefined, undefined, { address: `${s.url}/`, token: s.token }); assert.equal(w.key, 'shopping'); assert.equal(p.kept.server.url, s.url); assert.equal(p.kept.user, 'Sam'); assert.ok(p.other.some((d) => d.do === 'listen')); p.end();
+});
+
+test('what stands in the way of connecting is said', async () => {
+  let mode; const seen = []; const fake = createServer((q, r) => { seen.push(q.url); const json = (c, b) => { r.writeHead(c, { 'content-type': 'application/json' }); r.end(JSON.stringify(b)); };
+    if (mode === 'access') { r.writeHead(302, { location: 'https://team.cloudflareaccess.com/login' }); return r.end('<html>'); } if (mode === 'page') return r.end('<html>'); if (mode === 'other') return json(200, { ok: true, name: 'TurboKeep' });
+    json(q.url === '/api/health' ? 200 : 401, q.url === '/api/health' ? { ok: true, name: 'TurboPantry', version: mode } : { error: 'Wrong or missing token' }); });
+  await new Promise((r) => fake.listen(0, '127.0.0.1', r)); const url = `http://127.0.0.1:${fake.address().port}`;
+  const first = async (m, access = {}) => { mode = m; seen.length = 0; const p = new Phone(); await p.do('start', { kept: {} }); const w = await p.act('signIn', undefined, undefined, { address: url, token: 'x', ...access }); assert.equal(w.key, 'connect'); return [w.parts[0].text, w]; };
+  assert.match((await first('access'))[0], /no service token in it/); assert.match((await first('access', { accessId: 'a', accessSecret: 'b' }))[0], /refused the service token/); assert.match((await first('page'))[0], /not TurboPantry/); assert.match((await first('other'))[0], /not TurboPantry/);
+  const [t, w] = await first('v2026.10.8-2-gabcdef0'); assert.match(t, /runs TurboPantry 2026\.10\.8-2-gabcdef0, which is older.*needs 2026\.10\.17/); assert.ok(w.parts.some((x) => x.part === 'buttons' && x.buttons[0].label === 'Copy the command')); assert.deepEqual(seen, ['/api/health']);
+  for (const v of ['v2026.10.17', 'v2026.12.5', 'dev', '1a2b3c4']) assert.match((await first(v))[0], /does not know this sign-in/); fake.close();
 });
 
 test('the shopping list and the pantry are two halves of one thing', async () => {

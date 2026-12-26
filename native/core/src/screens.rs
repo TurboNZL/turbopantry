@@ -1,6 +1,6 @@
 //! What is on each screen, in which order and in which words. Reads the state in app.rs and changes nothing.
 use crate::amounts::{display_amount, format_quantity, format_stock, ingredients_to_block, pretty_stock, unit_label, unscalable_lines, UnitMode};
-use crate::app::{Core, Draft, ItemForm, Place, Sheet, Timer, Topic};
+use crate::app::{UPDATE, Core, Draft, ItemForm, Place, Sheet, Timer, Topic};
 use crate::items::{fine_step, group_order, groups, match_items, search_items, sort_names, title_case, CountMode, Item, MatchKind, GROUP_SECTIONS, PLACES};
 use crate::links::{self, Choice as Link};
 use crate::method::{find_times, highlight_step};
@@ -333,6 +333,7 @@ impl Core {
     fn connecting(&self) -> Screen {
         let mut v = vec![]; if !self.wrong.is_empty() { v.push(bare("wrong", vec![text(Tone::Bad, &self.wrong)])); } if !self.busy.is_empty() { v.push(bare("busy", vec![Part::Busy { text: self.busy.clone() }])); }
         let ok = self.busy.is_empty();
+        if self.old { v.push(card("old", "Update your server", vec![text(Tone::Plain, "In TurboPantry in your browser: Settings > Server > Update server. Then make a new code."), quiet("If that button is missing or fails, run this on the machine TurboPantry is on:"), text(Tone::Plain, UPDATE), button("Copy the command", act("copy").of(UPDATE)).icon(Icon::Copy).part()])); }
         v.push(card("code", "Pair with a code", vec![quiet("In TurboPantry in your browser, open Settings > Server > Pair a device and make a code."), Part::Buttons { buttons: vec![button("Scan it", act("scan")).strong().icon(Icon::ScanLine).when(ok)] }, field("code", "Or paste the code", "", Typing::Code), button("Pair", act("pair")).when(ok).part()]));
         v.push(card("token", "Or sign in with a token", vec![field("address", "Server address", "", Typing::Address), field("token", "Access token", "", Typing::Secret), field("accessId", "Cloudflare Access client ID, if it has one", "", Typing::Code), field("accessSecret", "Cloudflare Access client secret", "", Typing::Secret), button("Sign in", act("signIn")).when(ok).part()]));
         Screen { title: "TurboPantry".into(), sections: v, ..Screen::default() }
