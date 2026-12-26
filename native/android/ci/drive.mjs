@@ -40,7 +40,7 @@ try {
   await sleep(1500); await tap('Spinach', { wait: 250 }); shot('06-crossing'); await sleep(1800); shot('07-crossed'); check('crossed off, into the pantry', (await s.sam('GET', '/api/items')).find((i) => i.name === 'spinach').qty === 200); await tap('Undo', { tries: 2 }); await sleep(800); check('and undone', (await s.sam('GET', '/api/list')).some((e) => e.name === 'spinach'));
   await tap('Bananas', { hold: true }); shot('08-row-menu'); check('holding a row opens its menu', says('Remove, not bought')); await back();
   await s.alex('POST', '/api/list', { name: 'Birthday candles' }); await sleep(2500); check('what somebody else adds appears by itself', says('Birthday Candles'));
-  await tap('Add from the pantry'); shot('09-browse'); check('the pantry to choose from', await soon('Bread Rolls', 'Coffee Beans')); await tap('Back to the list');
+  await tap('Add from the pantry'); shot('09-browse'); check('the pantry to choose from', await soon('Add from the pantry', 'Coffee Beans', 'Garlic')); await tap('Back to the list');
   // pantry
   await tap('Pantry'); await sleep(900); shot('10-pantry'); check('the pantry', await soon('Have', 'Garlic')); await seek('Mark Butter as out'); await tap('Mark Butter as out'); shot('11-out'); check('out, on the server too', (await s.sam('GET', '/api/items')).find((i) => i.name === 'butter').qty === 0); await tap('Undo: Butter is not out'); check('and back', (await s.sam('GET', '/api/items')).find((i) => i.name === 'butter').qty === 250);
   await seek('Eggs: 6'); await tap('Eggs: 6'); await sleep(500); await type('12'); await enter(); check('a typed amount', (await s.sam('GET', '/api/items')).find((i) => i.name === 'Eggs').qty === 12); shot('12-typed');

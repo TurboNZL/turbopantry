@@ -151,7 +151,7 @@ impl Core {
         let v: Option<Value> = serde_json::from_str(body).ok(); let good = (200..300).contains(&status) && v.is_some(); let v = v.unwrap_or_default();
         if job.load {
             let t = job.topics[0]; let once_more = self.again.remove(&t);
-            if good { self.trouble = None; if !self.changing(t) && !once_more { self.take(t, v); } } else if status == 404 && matches!(t, Topic::Recipe(_)) { self.gone(t); } else if t != Topic::Devices && t != Topic::Pairs { self.trouble = Some(problem(status, &v)); }
+            if good { self.trouble = None; if !self.changing(t) && !once_more { self.take(t, v); } } else if status == 404 && matches!(t, Topic::Recipe(_)) { self.gone(t); } else if t != Topic::Devices && t != Topic::Pairs { self.trouble = Some(if status == 0 { AWAY.into() } else { problem(status, &v) }); }
             if once_more { self.load(t); }
             return;
         }
@@ -432,7 +432,7 @@ impl Core {
             "photo" => if let Some(s) = self.server.clone() { self.next += 1; let (url, headers) = Self::way(&s, "/api/images"); self.jobs.insert(self.next, Job { topics: vec![], load: false, back: Back::Nothing, then: Then::Photo }); let id = self.next; self.deed(Deed::Photo, json!({ "id": id, "url": url, "headers": headers })); },
             "noPhoto" => if let Some(d) = &mut self.draft { d.picture = None; },
             // ---- timers
-            "timer" => { let s = value_of(of, "seconds"); self.next += 1; self.timers.push(Timer { id: self.next, label: format!("{}: {}", of["label"].as_str().unwrap_or(""), spoken(s)), ends: Some(self.now + s * 1000.0), left: s, rang: false }); self.deed(Deed::AskNotify, json!({})); self.alarm(); }
+            "timer" => { let s = value_of(of, "seconds"); self.next += 1; self.timers.push(Timer { id: self.next, label: format!("{} · {}", spoken(s), of["label"].as_str().unwrap_or("")), ends: Some(self.now + s * 1000.0), left: s, rang: false }); self.deed(Deed::AskNotify, json!({})); self.alarm(); }
             "pause" => { let now = self.now; if let Some(t) = self.timers.iter_mut().find(|t| t.id == id as u64) { match t.ends.take() { Some(e) => t.left = ((e - now) / 1000.0).ceil().max(0.0), None => t.ends = Some(now + t.left * 1000.0) } } self.alarm(); }
             "longer" => { let now = self.now; if let Some(t) = self.timers.iter_mut().find(|t| t.id == id as u64) { if let Some(e) = &mut t.ends { *e = e.max(now) + 60_000.0; } else { t.left += 60.0; } t.rang = false; } self.alarm(); }
             "stop" => { self.timers.retain(|t| t.id != id as u64); self.alarm(); }
@@ -527,11 +527,12 @@ impl Core {
     }
 }
 
+const AWAY: &str = "The server could not be reached.";
 const NOT_OURS: &str = "That address did not answer like a TurboPantry server. If it sits behind Cloudflare Access, it needs the service token too.";
 /// What went wrong, in words.
 fn problem(status: u64, v: &Value) -> String {
     match status {
-        0 => "The server could not be reached. Nothing was changed.".into(),
+        0 => format!("{AWAY} Nothing was changed."),
         401 => "The server does not know this device any more. Pair it again in Settings > Server.".into(),
         // Cloudflare Access sends whoever it does not know to its own sign-in page
         300..=399 | 403 if v.is_null() => "Cloudflare Access did not let this device in. Pair it again with a code that holds the service token.".into(),
