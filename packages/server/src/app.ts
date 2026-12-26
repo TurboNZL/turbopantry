@@ -14,6 +14,8 @@ import { recipeGroupRoutes, withGroupIds, withGroups } from './recipe-groups.ts'
 import { instagramRoutes } from './instagram-routes.ts';
 import type { InstagramService } from './import/instagram-session.ts';
 import { layoutRoutes } from './layout-routes.ts';
+import { kitchenRoutes } from './kitchen.ts';
+import { pairRoutes } from './pair.ts';
 import { cacheImage, IMAGE_PATH, saveImageBytes, TYPE_OF } from './images.ts';
 import { importFromText, importFromUrl } from './import/index.ts';
 import type { Updater } from './update.ts';
@@ -69,7 +71,7 @@ export function createApp({ db, webDir, imagesDir, fetchPicture = safeFetchPictu
       }
     }
     if (path === '/api/health' && req.method === 'GET') {
-      return json(res, 200, { ok: true, name: APP_NAME, version } satisfies Health);
+      return json(res, 200, { ok: true, name: APP_NAME, version, features: ['kitchen', 'pair'] } satisfies Health);
     }
     const img = IMAGE_PATH.exec(path);
     if (img && imagesDir && (req.method === 'GET' || req.method === 'HEAD')) {
@@ -108,6 +110,8 @@ export function createApp({ db, webDir, imagesDir, fetchPicture = safeFetchPictu
       const saved = saveImageBytes(imagesDir, Buffer.concat(chunks));
       return saved ? json(res, 201, { path: saved }) : json(res, 400, { error: 'That file is not a picture (JPEG, PNG, GIF, WebP or AVIF).' });
     }
+    if (await kitchenRoutes(path, m, req, res, db, user, hub)) return; // before the list's own routes: /api/list/many
+    if (await pairRoutes(path, m, req, res, db, user)) return;
     if (await pantryRoutes(path, m, req, res, db, user, hub)) return;
     if (await extraRoutes(path, m, req, res, db, user, hub)) return;
     if (await recipeGroupRoutes(path, m, req, res, db, user, hub)) return;

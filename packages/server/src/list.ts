@@ -14,7 +14,7 @@ export function listEntries(db: Db): ListEntry[] {
   const rank = (c: string) => { const i = order.indexOf(c); return i === -1 ? 999 : i; };
   return rows.map(toEntry).sort((a, b) => rank(a.category) - rank(b.category) || a.id - b.id);
 }
-const getEntry = (db: Db, id: number): Row | undefined => db.prepare(`${SELECT} WHERE l.id = ?`).get(id) as Row | undefined;
+export const getEntry = (db: Db, id: number): Row | undefined => db.prepare(`${SELECT} WHERE l.id = ?`).get(id) as Row | undefined;
 export const countOpen = (db: Db) => (db.prepare('SELECT COUNT(*) AS n FROM list_items WHERE checked = 0').get() as { n: number }).n;
 
 /** How the pantry count reacts: 'more' (the default) is "I am getting more": buying adds to it; 'out' is "I am out": the count goes to zero now; 'keep' leaves the count alone when it is bought. */
@@ -73,6 +73,8 @@ function stockAmount(entry: Row, item: Item): number {
   return convertAmount(entry.qty, entry.unit, item.unit, gramsPerCupFor(item.name, item.gramsPerCup)) ?? entry.qty;
 }
 
+const noteBought = (db: Db, itemId: number, reason: 'bought' | 'untick', user: string) => db.prepare('INSERT INTO stock_log (item_id, delta, reason, user) VALUES (?, 0, ?, ?)').run(itemId, reason, user);
+
 export interface EntryPatch { qty?: number | null; note?: string; checked?: boolean }
 
 /**
@@ -96,13 +98,13 @@ export function updateEntry(db: Db, id: number, patch: EntryPatch, user: string)
           const want = stockAmount(now, item);
           const r = adjustStock(db, [{ itemId: item.id, delta: want }], 'bought', user, now.recipe_id);
           applied = r.applied[0]!.delta; stock = { itemId: item.id, delta: applied };
-        }
+        } else if (item) noteBought(db, item.id, 'bought', user); // the count stays, but that it was bought is worth knowing
         db.prepare(`UPDATE list_items SET checked = 1, stock_applied = ?, checked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`).run(applied, id);
       } else {
         if (now.item_id && now.stock_applied && getItem(db, now.item_id)) {
           const r = adjustStock(db, [{ itemId: now.item_id, delta: -now.stock_applied }], 'untick', user, now.recipe_id);
           stock = { itemId: now.item_id, delta: r.applied[0]!.delta };
-        }
+        } else if (now.item_id && getItem(db, now.item_id)) noteBought(db, now.item_id, 'untick', user);
         db.prepare('UPDATE list_items SET checked = 0, stock_applied = 0, checked_at = NULL WHERE id = ?').run(id);
       }
     }

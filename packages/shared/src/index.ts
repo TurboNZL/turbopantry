@@ -1,7 +1,7 @@
 /** Types and pure helpers shared by the server and the web client. */
 export const APP_NAME = 'TurboPantry';
 
-export interface Health { ok: true; name: string; version: string }
+export interface Health { ok: true; name: string; version: string; /** what this server can do beyond the first version: 'kitchen', 'pair' */ features?: string[] }
 export interface Status { user: string; users: number; recipes: number; lists: number }
 
 /** GET /api/admin/update: whether this server can update itself, and how a running update is going. */

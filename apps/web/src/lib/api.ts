@@ -83,6 +83,8 @@ export class Api {
   listDevices() { return this.call<{ id: number; label: string; createdAt: string; lastUsed: string | null }[]>('GET', '/api/devices'); }
   /** A new token for another device of this account (shown once). */
   pairDevice(label: string) { return this.call<{ token: string }>('POST', '/api/devices', { label }); }
+  /** A pairing code made by the server, with the Cloudflare Access service token in it. Refused (code 'access') when a phone could not get past Access with it. */
+  makePairCode(body: { address: string; label: string; accessId?: string; accessSecret?: string }) { return this.call<{ code: string; access: boolean; check: 'ok' | 'unknown' }>('POST', '/api/pair', body); }
   revokeDevice(id: number) { return this.call<{ ok: true }>('DELETE', `/api/devices/${id}`); }
   /** Where a picture saved on the server lives (its path starts with /images/); other addresses are used as they are. */
   pictureUrl(u: string) { return u.startsWith('/images/') ? `${this.cfg.serverUrl.replace(/\/+$/, '')}${u}` : u; }

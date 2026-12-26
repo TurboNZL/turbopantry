@@ -3,7 +3,7 @@ import { ScanLine, Smartphone, Trash2 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { QrScanner } from './QrScanner.tsx';
 import { Section } from './Section.tsx';
-import { Api } from '../lib/api.ts';
+import { Api, ApiError } from '../lib/api.ts';
 import { useStore } from '../lib/store.ts';
 import { decodePairCode, encodePairCode, pairLink } from '../lib/pairCode.ts';
 import { toast } from '../lib/toast.ts';
@@ -74,21 +74,25 @@ export function PairCard() {
   const [label, setLabel] = useState('');
   const [made, setMade] = useState<{ code: string; qr: string } | null>(null);
   const [devices, setDevices] = useState<{ id: number; label: string; createdAt: string; lastUsed: string | null }[]>([]);
+  const [needs, setNeeds] = useState(false); // Cloudflare Access is in front: the code needs its service token
+  const [token, setToken] = useState({ id: '', secret: '' });
   const [entered, setEntered] = useState('');
   const [scanning, setScanning] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const say = (m: string) => { setNote(m); window.setTimeout(() => setNote(null), 6000); };
-  const hasAccess = !!(settings.cfAccessId && settings.cfAccessSecret);
   const load = useCallback(() => { new Api(settings).listDevices().then((d) => setDevices(Array.isArray(d) ? d : []), () => setDevices([])); }, [settings.serverUrl, settings.token, settings.cfAccessId, settings.cfAccessSecret]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (open && settings.token) load(); }, [open, load, settings.token]);
 
   async function make() {
     try {
-      const { token } = await new Api(settings).pairDevice(label.trim() || 'Paired device');
-      const code = encodePairCode({ url: addr.trim(), token, access: hasAccess ? { id: settings.cfAccessId, secret: settings.cfAccessSecret } : undefined });
+      const id = token.id.trim() || settings.cfAccessId, secret = token.secret.trim() || settings.cfAccessSecret;
+      const api = new Api(settings), name = label.trim() || 'Paired device', access = id && secret ? { id, secret } : undefined;
+      const { code, check } = await api.makePairCode({ address: addr.trim(), label: name, ...(access ? { accessId: access.id, accessSecret: access.secret } : {}) })
+        .catch(async (e: Error) => { if (!(e instanceof ApiError) || e.status !== 404) throw e; return { code: encodePairCode({ url: addr.trim(), token: (await api.pairDevice(name)).token, access }), check: 'ok' }; }); // a server from before it made codes
       const qr = await QRCode.toDataURL(code, { errorCorrectionLevel: 'L', margin: 2, width: 360 });
-      setMade({ code, qr }); setLabel(''); load();
-    } catch (e) { say((e as Error).message); }
+      setMade({ code, qr }); setLabel(''); setNeeds(false); setToken({ id: '', secret: '' }); load();
+      if (check === 'unknown') say('The server could not try that address itself. If the other device cannot connect, check the address.');
+    } catch (e) { if (e instanceof ApiError && e.code === 'access') setNeeds(true); say((e as Error).message); }
   }
   const copy = async (text: string, what: string) => { try { await navigator.clipboard.writeText(text); say(`${what} copied.`); } catch { say('Your browser blocked copying here (it needs https or localhost). Select it by hand instead.'); } };
   function use(text: string) {
@@ -108,8 +112,11 @@ export function PairCard() {
             <div className="font-medium">Send this connection to another device</div>
             {settings.token ? <>
               <label className="block space-y-1"><span>Address the other device should use</span><input className="input" placeholder="https://pantry.example.com" value={addr} onChange={(e) => { setAddr(e.target.value); setMade(null); }} autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>
-              <p className="text-xs text-muted">Use the address that works from where that device will be (the tunnel address for a phone on mobile data, not a home-network one). The code holds: the address, a sign-in made just for that device{hasAccess ? ' and the Cloudflare Access service token (client ID and secret)' : ''}. {hasAccess ? '' : 'No Cloudflare Access service token is set on this device, so none is included.'}</p>
+              <p className="text-xs text-muted">Use the address that works from where that device will be (the tunnel address for a phone on mobile data, not a home-network one). The code holds the address, a sign-in made just for that device and, when this address needs one, the Cloudflare Access service token.</p>
               <input className="input h-11" placeholder="Name this device, e.g. Mum's phone" aria-label="Device name" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={60} />
+              {needs && <div className="grid gap-2"><p className="text-xs text-warn">This address is behind Cloudflare Access. Fill in a service token (Cloudflare Zero Trust › Access › Service credentials, with a policy whose action is Service Auth). The server keeps it for the next codes.</p>
+                <input className="input h-11" placeholder="Client ID" aria-label="Service token client ID" value={token.id} onChange={(e) => setToken({ ...token, id: e.target.value })} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+                <input className="input h-11" type="password" placeholder="Client secret" aria-label="Service token client secret" value={token.secret} onChange={(e) => setToken({ ...token, secret: e.target.value })} autoComplete="off" /></div>}
               <button className="btn btn-accent" onClick={() => void make()}>Make a code</button>
               {made && <div className="space-y-2">
                 <img src={made.qr} alt="QR code with the pairing code" className="mx-auto h-56 w-56 rounded-theme bg-white p-1" />

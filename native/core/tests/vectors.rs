@@ -114,3 +114,28 @@ fn cooking_with_one_item_on_two_lines() {
     let all = pantry(); let ings: Vec<Ingredient> = ["100 g butter", "250 g plain flour", "1 cup plain flour", "2 eggs", "3 onions"].iter().zip([6, 2, 2, 1, 0]).map(|(l, id)| Ingredient { item_id: (id > 0).then_some(id), ..parse_ingredient(l, None) }).collect();
     let u = stock::cooking(&ings, 1.0, &all); assert_eq!(u.iter().map(|u| (u.item, u.need, u.left)).collect::<Vec<_>>(), [(6, 100.0, 0.0), (2, 375.0, 375.0), (1, 2.0, 4.0)]);
 }
+// These two rules began here, not in the TypeScript: their questions and answers are written by hand.
+#[test]
+fn kitchen_() {
+    use pantry_core::kitchen::*; const NOW: f64 = 1_798_000_000_000.0;
+    check("kitchen", |name, a| match name {
+        "status" => json!(status(&t(a, 0), t::<Option<Known>>(a, 1).as_ref(), NOW, 780.0)),
+        "rhythm" => json!(rhythm(&t::<Vec<f64>>(a, 0), 780.0)),
+        "used_up" => json!(used_up(&Item { category: s(a, 0).into(), name: s(a, 1).into(), counted: a[2] == true, ..Item::default() })),
+        "side" => { let st = t::<Option<State>>(a, 3).map(|state| Status { state, guess: true, why: String::new(), due: 0.0 }); json!(side(&t(a, 0), n(a, 1), t::<Option<Item>>(a, 2).as_ref(), st.as_ref(), a[4].as_i64())) }
+        x => panic!("{x}?"),
+    });
+}
+#[test]
+fn walk_() {
+    use pantry_core::walk::*;
+    check("walk", |name, a| match name {
+        "order" => json!(order(&t::<Vec<String>>(a, 0), a[1] == true, &t::<Vec<Vec<Tick>>>(a, 2))),
+        "counts" => json!(counts(&t::<Vec<Tick>>(a, 0))),
+        "learned" => json!(learned(&t::<Vec<String>>(a, 0), &t::<Vec<String>>(a, 1))),
+        "swap" => json!(swap(&t::<Vec<String>>(a, 0), s(a, 1), s(a, 2))),
+        x => panic!("{x}?"),
+    });
+}
+#[test]
+fn the_ordinary_order_goes_through_the_shop_once() { use pantry_core::walk::*; let o: Vec<String> = group_order(&[]).into_iter().map(Into::into).collect(); assert_eq!(areas(&o), GROUP_SECTIONS.iter().map(|s| s.0).collect::<Vec<_>>()); }

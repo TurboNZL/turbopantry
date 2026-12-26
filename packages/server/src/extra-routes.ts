@@ -7,8 +7,8 @@ import { json, readJson } from './http.ts';
 const bad = (res: ServerResponse, msg: string, status = 400) => json(res, status, { error: msg });
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-interface StoreRow { id: number; name: string; group_order: string }
-const toStore = (r: StoreRow): Store => ({ id: r.id, name: r.name, order: JSON.parse(r.group_order) as string[] });
+interface StoreRow { id: number; name: string; group_order: string; order_at: string | null }
+const toStore = (r: StoreRow): Store => ({ id: r.id, name: r.name, order: JSON.parse(r.group_order) as string[], orderAt: r.order_at });
 export const listStores = (db: Db): Store[] => (db.prepare('SELECT * FROM stores ORDER BY name COLLATE NOCASE').all() as unknown as StoreRow[]).map(toStore);
 const getStore = (db: Db, id: number): Store | null => { const r = db.prepare('SELECT * FROM stores WHERE id = ?').get(id) as StoreRow | undefined; return r ? toStore(r) : null; };
 
@@ -31,7 +31,7 @@ export async function extraRoutes(path: string, m: string, req: IncomingMessage,
     if (m === 'POST') {
       const v = storeBody(await readJson(req));
       if (typeof v === 'string' || !v.name) { bad(res, typeof v === 'string' ? v : 'A store needs a name.'); return true; }
-      try { const r = db.prepare('INSERT INTO stores (name, group_order) VALUES (?, ?)').run(v.name, JSON.stringify(v.order ?? [])); hub.send('stores', user.name); json(res, 201, getStore(db, Number(r.lastInsertRowid))); }
+      try { const r = db.prepare('INSERT INTO stores (name, group_order, order_at) VALUES (?, ?, ?)').run(v.name, JSON.stringify(v.order ?? []), v.order?.length ? new Date().toISOString() : null); hub.send('stores', user.name); json(res, 201, getStore(db, Number(r.lastInsertRowid))); }
       catch (e) { bad(res, String((e as Error).message).includes('UNIQUE') ? `There is already a store called ${v.name}.` : (e as Error).message, 409); }
       return true;
     }
@@ -44,7 +44,7 @@ export async function extraRoutes(path: string, m: string, req: IncomingMessage,
     if (m === 'PUT') {
       const v = storeBody(await readJson(req));
       if (typeof v === 'string') { bad(res, v); return true; }
-      try { db.prepare('UPDATE stores SET name = ?, group_order = ? WHERE id = ?').run(v.name ?? cur.name, JSON.stringify(v.order ?? cur.order), id); }
+      try { db.prepare('UPDATE stores SET name = ?, group_order = ?, order_at = ? WHERE id = ?').run(v.name ?? cur.name, JSON.stringify(v.order ?? cur.order), v.order ? new Date().toISOString() : cur.orderAt ?? null, id); }
       catch (e) { bad(res, String((e as Error).message).includes('UNIQUE') ? 'There is already a store with that name.' : (e as Error).message, 409); return true; }
       hub.send('stores', user.name); json(res, 200, getStore(db, id)); return true;
     }

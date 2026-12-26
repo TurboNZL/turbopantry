@@ -27,6 +27,8 @@ export interface Item {
   place: string | null;
   /** Must never run out: the moment it is out (or at or below "keep at least") it goes on the shopping list by itself. */
   essential: boolean;
+  /** Somebody keeps count of it; without this the native app does not show the amount. */
+  counted?: boolean;
 }
 
 export const COUNT_MODES = ['amount', 'chunks', 'weight'] as const;
@@ -52,7 +54,7 @@ export interface ListEntry {
 }
 
 /** A shop's layout: the order its groups are walked in. Groups it does not list come last in the default order. */
-export interface Store { id: number; name: string; order: string[] }
+export interface Store { id: number; name: string; order: string[]; /** when the order was last set by hand */ orderAt?: string | null }
 
 /** Precise shopping groups, in a typical supermarket order, so a store layout can order them exactly. Sections are only a heading above related groups. */
 export const GROUP_SECTIONS: { section: string; groups: string[] }[] = [

@@ -22,6 +22,8 @@ impl CountMode {
 pub struct Item {
     pub id: i64, pub name: String, pub aliases: Vec<String>, pub category: String, pub unit: Option<String>, pub qty: f64, pub step: f64, pub default_qty: f64, pub min_qty: f64,
     pub mode: CountMode, pub tracked: bool, pub grams_per_cup: Option<f64>, pub place: Option<String>, pub essential: bool,
+    /// Somebody keeps count of it. Without this the amount means nothing and is not shown.
+    pub counted: bool,
 }
 impl Item {
     pub fn title(&self) -> String { title_case(&self.name) }

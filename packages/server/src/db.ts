@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, renameSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { GROUPS, guessCategory } from '@turbopantry/shared';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -135,6 +135,35 @@ const MIGRATIONS: string[] = [
   `UPDATE items SET step = default_qty WHERE default_qty > 0;`,
   // one-time corrections that must not run twice
   `CREATE TABLE flags (name TEXT PRIMARY KEY);`,
+  // the kitchen that fills itself (native app, 2026-12): everything here is added, nothing is changed or dropped, and the web client works on without knowing it.
+  // counted: somebody keeps count of the item, so its amount means something. Yes for items whose amount was ever set by hand, that have a "keep at least", or
+  // that hold an amount that did not come from a shopping line or from typing only a name (which gave them 1).
+  // item_states: what a person said (person = 1) and what cooking suggests (person = 0). trips: the ticks of a shop, from which its order is learned.
+  // stores.order_at: when the order was last set by hand; trips before it no longer count. users.access_*: Cloudflare Access' service token, for pairing codes.
+  `ALTER TABLE items ADD COLUMN counted INTEGER NOT NULL DEFAULT 0;
+   UPDATE items SET counted = 1 WHERE min_qty > 0
+     OR EXISTS (SELECT 1 FROM stock_log l WHERE l.item_id = items.id AND l.reason = 'manual')
+     OR (qty > 0 AND NOT (qty = 1 AND unit IS NULL) AND NOT EXISTS (SELECT 1 FROM stock_log l WHERE l.item_id = items.id AND l.reason = 'bought'));
+   CREATE TABLE item_states (
+     item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+     person INTEGER NOT NULL,
+     state TEXT NOT NULL CHECK (state IN ('have', 'low', 'out')),
+     why TEXT NOT NULL DEFAULT '',
+     at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+     PRIMARY KEY (item_id, person)
+   );
+   ALTER TABLE stores ADD COLUMN order_at TEXT;
+   CREATE TABLE trips (
+     id TEXT PRIMARY KEY,
+     store_id INTEGER REFERENCES stores(id) ON DELETE CASCADE,
+     user TEXT NOT NULL,
+     at TEXT NOT NULL,
+     ticks TEXT NOT NULL,
+     lines TEXT NOT NULL
+   );
+   CREATE INDEX trips_store ON trips (store_id, at);
+   ALTER TABLE users ADD COLUMN access_id TEXT NOT NULL DEFAULT '';
+   ALTER TABLE users ADD COLUMN access_secret TEXT NOT NULL DEFAULT '';`,
 ];
 
 export type Db = DatabaseSync;
@@ -144,6 +173,11 @@ export function openDb(file: string): Db {
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   const row = db.prepare('PRAGMA user_version').get() as { user_version: number };
+  // a whole copy beside the database before it is changed: <file>.before-<number>. Without the copy nothing is changed.
+  if (file !== ':memory:' && row.user_version > 0 && row.user_version < MIGRATIONS.length) {
+    const copy = `${file}.before-${MIGRATIONS.length}`;
+    if (!existsSync(copy)) { db.prepare('VACUUM INTO ?').run(`${copy}.part`); renameSync(`${copy}.part`, copy); chmodSync(copy, 0o600); }
+  }
   for (let v = row.user_version; v < MIGRATIONS.length; v++) {
     db.exec('BEGIN');
     try { db.exec(MIGRATIONS[v]!); db.exec(`PRAGMA user_version = ${v + 1}`); db.exec('COMMIT'); }
