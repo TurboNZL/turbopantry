@@ -7,6 +7,14 @@ This app is pinned to TurboNZL/turboengine (see `.turboengine.json`; `docs/devel
 
 **Check for engine changes** at the start of a session, and before changing a release workflow: attach the engine read-only (`add_repo` `TurboNZL/turboengine`), run `node scripts/engine-diff.mjs <this app> --show`, and tell the user what is new or missing (including mandatory modules the app does not pin). Do not port it unasked; upgrading is a deliberate act (update `engine.ref` when it is done).
 
+## Native app (since 2026-12-25)
+Plan, what is built and what was checked: `docs/development/NATIVE_PLAN.md`. How the parts fit: `native/README.md`. In short:
+- **One Rust core decides, each platform only draws.** Rules in `packages/shared` and `native/core` must give the same answers (`native/vectors`): change both, or CI fails.
+- The try-out (`native/android`, id `turbonzl.turbopantry.next`) stands beside the released app in `apps/android`, which stays as it is until the owner says otherwise. Try-outs go on `TurboNZL/turboui` releases, **never on this repository's**: the released app installs the newest release with an APK.
+- Work on the branch `claude/native`: its pushes build the app and use it on an emulator, and release nothing.
+- **Any push to `main` can start a release**, also one with only documents, because `engine-sync` runs and starts `release.yml` when the engine has moved. Put `[skip ci]` in the newest commit's message when nothing should be released.
+- The design kit is fetched from turboengine at the commit in `native/android/KIT_REF`. Never edit it here; ask the session that owns it.
+
 ## User preferences (how to work with them)
 - **Push to `main`, no pull requests** (engine policy, owner decision 2026-11-30; adopted here 2026-12-12). Commit work and push it straight to `main` when the owner has asked for the change (`git push origin <branch>:main`); do not open pull requests. `auto-pr.yml` is deleted. `release.yml` (one release per push to `main`, docs-only pushes skipped) and `check.yml` (main only) are the only workflows. Branch pushes build and release nothing, so a compile error shows up on `main`: run typecheck and the tests before pushing. A cloud session whose harness restricts it to a work branch still pushes there and says so; the owner (or an explicit instruction) moves it to `main`. Never force-push `main`.
 - Don't waste their usage. Fact-check and double-check yourself; use web search liberally.
