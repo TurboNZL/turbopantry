@@ -143,6 +143,10 @@ fun icon(name: String): Int? = if (name.isEmpty()) null else when (IconName.valu
     IconName.bell -> R.drawable.ic_l_bell
     IconName.refrigerator -> R.drawable.ic_l_refrigerator
     IconName.clipboardList -> R.drawable.ic_l_clipboard_list
+    IconName.box -> R.drawable.ic_l_box
+    IconName.map -> R.drawable.ic_l_map
+    IconName.rotateCw -> R.drawable.ic_l_rotate_cw
+    IconName.arrowUpDown -> R.drawable.ic_l_arrow_up_down
 }
 @Composable
 private fun colour(mark: String): Color? { val p = LocalPalette.current; return when (MarkKind.valueOf(mark)) { MarkKind.none -> null; MarkKind.good -> p.good; MarkKind.warn -> p.warn; MarkKind.bad -> p.bad; MarkKind.accent -> p.accent } }
@@ -249,6 +253,7 @@ private fun ColumnScope.PartOf(m: Model, p: JSONObject, desk: Desk) {
         PartKind.tile -> TileOf(p, desk)
         PartKind.picture -> Photo(p.text("url"), Modifier.fillMaxWidth().aspectRatio(16 / 10f).clip(RoundedCornerShape(LocalLook.current.card)))
         PartKind.step -> StepOf(p, desk)
+        PartKind.map -> MapOf(p, desk)
         PartKind.code -> { val text = p.text("text"); val b = remember(text) { com.journeyapps.barcodescanner.BarcodeEncoder().encodeBitmap(text, com.google.zxing.BarcodeFormat.QR_CODE, 640, 640).asImageBitmap() }; Image(b, p.text("label"), Modifier.align(Alignment.CenterHorizontally).size(260.dp).clip(RoundedCornerShape(12.dp)), filterQuality = FilterQuality.None) }
         PartKind.busy -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Loading(Modifier.size(28.dp)); Words(p.text("text"), Tone.quiet) }
         PartKind.blank -> icon(p.text("icon"))?.let { Blank(it, p.text("text")) }

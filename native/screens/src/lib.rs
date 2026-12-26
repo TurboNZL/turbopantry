@@ -100,6 +100,9 @@ pub struct Line {
     #[serde(skip_serializing_if = "Vec::is_empty")] pub keys: Vec<Key>,
     #[serde(skip_serializing_if = "Vec::is_empty")] pub menu: Vec<MenuItem>,
 }
+/// A box of a map: its corner, its size, a colour (#rrggbb). `faint`: only there to close the room in.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Solid { pub x: f64, pub y: f64, pub z: f64, pub w: f64, pub d: f64, pub h: f64, pub colour: String, #[serde(skip_serializing_if = "String::is_empty")] pub tag: String, #[serde(skip_serializing_if = "String::is_empty")] pub label: String, #[serde(skip_serializing_if = "String::is_empty")] pub note: String, #[serde(skip_serializing_if = "is_false")] pub on: bool, #[serde(skip_serializing_if = "is_false")] pub faint: bool, #[serde(skip_serializing_if = "Option::is_none")] pub act: Option<Act> }
 /// A piece of a step: `bold` is an ingredient, `act` a time that starts a timer.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Span { pub text: String, #[serde(skip_serializing_if = "is_false")] pub bold: bool, #[serde(skip_serializing_if = "Option::is_none")] pub act: Option<Act> }
@@ -115,7 +118,7 @@ names! {
     Spread { Chips, Pill }
     Typing { Words, Title, Number, Address, Secret, Code }
     /// Lucide's names.
-    Icon { BookOpen, Package, ShoppingCart, Settings, Plus, Trash2, PackageX, Undo2, Check, Pin, Pencil, SlidersHorizontal, Store, ListChecks, Clock, Users, ExternalLink, FolderPlus, Link2, ChefHat, Timer, Pause, Play, X, Ellipsis, PackagePlus, PackageMinus, Equal, ArrowUp, ArrowDown, Copy, ScanLine, Smartphone, Merge, Camera, Bell, Refrigerator, ClipboardList }
+    Icon { BookOpen, Package, ShoppingCart, Settings, Plus, Trash2, PackageX, Undo2, Check, Pin, Pencil, SlidersHorizontal, Store, ListChecks, Clock, Users, ExternalLink, FolderPlus, Link2, ChefHat, Timer, Pause, Play, X, Ellipsis, PackagePlus, PackageMinus, Equal, ArrowUp, ArrowDown, Copy, ScanLine, Smartphone, Merge, Camera, Bell, Refrigerator, ClipboardList, Box, Map, RotateCw, ArrowUpDown }
 }
 
 #[derive(Clone, Debug, Serialize, VariantNames)]
@@ -135,6 +138,9 @@ pub enum Part {
     Tile { id: String, title: String, note: String, picture: String, act: Act, #[serde(skip_serializing_if = "Vec::is_empty")] menu: Vec<MenuItem> },
     Picture { url: String },
     Step { number: usize, spans: Vec<Span>, #[serde(skip_serializing_if = "is_false")] done: bool, #[serde(skip_serializing_if = "is_false")] now: bool, #[serde(skip_serializing_if = "Option::is_none")] act: Option<Act> },
+    /// Boxes on a floor, drawn in the order they are given; as large as fits. Tapping one sends its `act`. Seen from a corner, or, with a `path` (a line walked over
+    /// the floor), from the front, where every name has room.
+    Map { boxes: Vec<Solid>, path: Vec<(f64, f64)>, label: String },
     /// A square code for a camera.
     Code { text: String, label: String },
     Busy { text: String },

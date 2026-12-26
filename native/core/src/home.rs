@@ -124,6 +124,11 @@ impl Core {
             "savePaste" => { let l: Vec<Value> = field("lines").lines().map(|l| l.trim_start_matches(['-', '*', '•', '☐', ' '])).filter(|l| !trim(l).is_empty()).map(|l| { let p = parse_quick_add(l); json!({ "name": p.words, "qty": p.qty, "unit": p.unit }) }).filter(|l| l["name"] != "").collect(); self.close(); self.add_lines(l, None, String::new()); }
             // ---- a shop's order
             "area" => { let (s, a, b) = (of[0].as_i64().unwrap_or(0), of[1].as_str().unwrap_or("").to_string(), of[2].as_str().unwrap_or("").to_string()); if let Some(x) = self.shops.iter().find(|x| x.id == s) { let o = walk::swap(&self.plan_of(Some(x)).order, &a, &b); let at = iso(self.now); if let Some(x) = self.shops.iter_mut().find(|x| x.id == s) { x.order = o.clone(); x.order_at = Some(at); } self.send("PUT", &format!("/api/stores/{s}"), json!({ "order": o }), &[Topic::Shops], Back::Nothing, Then::Nothing); } }
+            "shopMap" => { self.shop_map = !self.shop_map; self.spot = None; self.trading = false; }
+            "part" => { let a = of.as_str().unwrap_or("").to_string(); if !self.trading { self.spot = Some(a); return true; } self.trading = false; let (Some(s), Some(from)) = (self.settings.store, self.spot.clone()) else { return true }; if from == a { return true; } let was = self.shop().map(|x| (x.order.clone(), x.order_at.clone())); self.home_act("area", &json!([s, from, a]), &Value::Null, &Value::Null); if let Some((o, _)) = was { self.deed(crate::app::Deed::Say, json!({ "text": format!("{from} and {a} traded places"), "undo": act("order").of(json!([s, o])) })); } }
+            "trade" => if self.shop().is_some() { self.trading = true; } else { self.open_sheet(Sheet::Shop(0)); }, // an order belongs to a shop with a name
+            "noTrade" => self.trading = false,
+            "order" => { let s = of[0].as_i64().unwrap_or(0); self.send("PUT", &format!("/api/stores/{s}"), json!({ "order": of[1] }), &[Topic::Shops], Back::Nothing, Then::Nothing); }
             // ---- Cook
             "toList" => if let Some(r) = self.recipe(id) { let lines = self.sides(r); self.open_sheet(Sheet::For { recipe: id, lines }); },
             "flip" => if let Some(Sheet::For { lines, .. }) = &mut self.sheet { if let Some(l) = lines.get_mut(id.max(0) as usize) { l.need = !l.need; l.moved = !l.moved; } },
@@ -134,6 +139,10 @@ impl Core {
             },
             "cooked" => { let done = matches!(self.stack.last(), Some(crate::app::Place::Cook(_))); if done { self.stack.pop(); } self.cooked(id); }
             // ---- Kitchen
+            "kitchenMap" => { self.kitchen_map = !self.kitchen_map; self.spot = None; }
+            "turnKitchen" => self.turn = (self.turn + 1) % 4,
+            "place" => self.spot = of.as_str().map(Into::into),
+            "keepIn" => { let p = value.as_str().filter(|p| !p.is_empty()); if let Some(i) = self.items.iter_mut().find(|i| i.id == id) { i.place = p.map(Into::into); } self.send("PUT", &format!("/api/items/{id}"), json!({ "place": p }), &[Topic::Items], Back::Nothing, Then::Nothing); }
             "thing" => self.open_sheet(Sheet::Thing(id)),
             "state" => { let i = of.as_i64().unwrap_or(0); let s = match value.as_str() { Some("have") => State::Have, Some("low") => State::Low, _ => State::Out }; self.say_states(vec![(i, s, true)], vec![], "", None, String::new()); }
             "saveThing" => { let (much, held) = (field("much"), self.item(id).map(|i| self.held(i)).unwrap_or_default()); if fields["much"].is_string() && much != held { let p = parse_quick_add(&format!("{much} x")); let b = if much.is_empty() { json!({ "counted": false }) } else if let Some(q) = p.qty { let mut b = json!({ "counted": true, "qty": q }); if p.unit.is_some() { b["unit"] = json!(p.unit); } b } else { self.wrong = "Write how much as a number, with g, kg, ml or packets if you like.".into(); return true; }; self.send("PUT", &format!("/api/items/{id}"), b, &[Topic::Items, Topic::List], Back::Nothing, Then::Nothing); } self.close(); }

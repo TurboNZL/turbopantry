@@ -6,6 +6,7 @@
 use crate::amounts::{parse_ingredient_block, parse_quantity, Ingredient, UnitMode};
 use crate::items::{self, default_amount, suggest_item_unit, title_case, unit_for_mode, CountMode, Item};
 use crate::kitchen::Known;
+use crate::map::Layout;
 use crate::links::{self, Choice};
 use crate::model::*;
 use crate::text::{round_to, trim};
@@ -48,9 +49,9 @@ pub enum Deed {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Topic { Status, Items, List, Kitchen, Recipes, Groups, Shops, Recipe(i64), Devices, Pairs }
+pub(crate) enum Topic { Status, Items, List, Kitchen, Layout, Recipes, Groups, Shops, Recipe(i64), Devices, Pairs }
 impl Topic {
-    fn path(self) -> String { match self { Topic::Status => "/api/status".into(), Topic::Items => "/api/items".into(), Topic::List => "/api/list".into(), Topic::Kitchen => "/api/kitchen".into(), Topic::Recipes => "/api/recipes".into(), Topic::Groups => "/api/recipe-groups".into(), Topic::Shops => "/api/stores".into(), Topic::Recipe(id) => format!("/api/recipes/{id}"), Topic::Devices => "/api/devices".into(), Topic::Pairs => "/api/items/duplicates".into() } }
+    fn path(self) -> String { match self { Topic::Status => "/api/status".into(), Topic::Items => "/api/items".into(), Topic::List => "/api/list".into(), Topic::Kitchen => "/api/kitchen".into(), Topic::Layout => "/api/layouts/pantry".into(), Topic::Recipes => "/api/recipes".into(), Topic::Groups => "/api/recipe-groups".into(), Topic::Shops => "/api/stores".into(), Topic::Recipe(id) => format!("/api/recipes/{id}"), Topic::Devices => "/api/devices".into(), Topic::Pairs => "/api/items/duplicates".into() } }
 }
 /// How to take a change back that did not get through.
 pub(crate) enum Back { Nothing, Line(Entry, usize), Changed(Entry), Known(Vec<(i64, Option<Known>)>), Trip(String) }
@@ -80,11 +81,12 @@ pub struct Core {
     pub(crate) now: f64, pub(crate) offset: f64,
     pub(crate) server: Option<Server>, pub(crate) user: String, pub(crate) settings: Settings, pub(crate) look: Map<String, Value>,
     pub(crate) items: Vec<Item>, pub(crate) list: Vec<Entry>, pub(crate) recipes: Vec<Summary>, pub(crate) groups: Vec<Group>, pub(crate) shops: Vec<Shop>, pub(crate) opened: Vec<Recipe>, pub(crate) known_of: Vec<Known>, pub(crate) trips: Vec<Trip>, /// The shop being walked, and finished ones the server has not got yet.
-    pub(crate) walk: Walk, pub(crate) unsent: Vec<Walk>, pub(crate) devices: Vec<Device>, pub(crate) pairs: Vec<Pair>,
+    pub(crate) layout: Layout, pub(crate) walk: Walk, pub(crate) unsent: Vec<Walk>, pub(crate) devices: Vec<Device>, pub(crate) pairs: Vec<Pair>,
     pub(crate) known: BTreeSet<Topic>, pub(crate) trouble: Option<String>,
     jobs: BTreeMap<u64, Job>, next: u64, again: BTreeSet<Topic>, deeds: Vec<Value>, alert: Option<String>,
     // ---- what is open
-    pub(crate) tab: String, pub(crate) stack: Vec<Place>, pub(crate) sheet: Option<Sheet>, pub(crate) sheets: u64, pub(crate) find: BTreeMap<String, (String, u32)>, pub(crate) group: Option<i64>, pub(crate) page: String,
+    pub(crate) tab: String, pub(crate) stack: Vec<Place>, pub(crate) sheet: Option<Sheet>, pub(crate) sheets: u64, pub(crate) find: BTreeMap<String, (String, u32)>, pub(crate) group: Option<i64>, /// The maps: whether they are open, what was tapped, how far round the kitchen is turned, and the part of the shop that is to trade places.
+    pub(crate) kitchen_map: bool, pub(crate) shop_map: bool, pub(crate) spot: Option<String>, pub(crate) turn: usize, pub(crate) trading: bool, pub(crate) page: String,
     /// What the server found for the words typed: it also looks at ingredients of recipes this phone never opened.
     pub(crate) found: (String, Vec<i64>), pub(crate) servings: BTreeMap<i64, f64>, pub(crate) ticked: BTreeSet<(i64, usize)>, pub(crate) cook: Cook, pub(crate) timers: Vec<Timer>, pub(crate) draft: Option<Draft>, pub(crate) drafts: u64, pub(crate) busy: String, pub(crate) wrong: String, /// The server is older than this app can use.
     pub(crate) old: bool,
@@ -123,7 +125,7 @@ impl Core {
         if let Some(v) = read(&kept["recipes"]) { self.recipes = v; self.known.insert(Topic::Recipes); }
         self.groups = read(&kept["groups"]).unwrap_or_default(); self.shops = read(&kept["shops"]).unwrap_or_default(); self.opened = read(&kept["opened"]).unwrap_or_default();
         if let Some(v) = read(&kept["kitchen"]) { self.take_facts(v); self.known.insert(Topic::Kitchen); }
-        self.walk = read(&kept["walk"]).unwrap_or_default(); self.unsent = read(&kept["unsent"]).unwrap_or_default(); self.hide_bought();
+        self.layout = read(&kept["layout"]).unwrap_or_default(); self.walk = read(&kept["walk"]).unwrap_or_default(); self.unsent = read(&kept["unsent"]).unwrap_or_default(); self.hide_bought();
         if self.server.is_some() { self.listen(); self.load_all(); }
     }
     pub(crate) fn deed(&mut self, d: Deed, mut more: Value) { more["do"] = json!(d); self.deeds.push(more); }
@@ -145,7 +147,7 @@ impl Core {
     pub(crate) fn send(&mut self, method: &str, path: &str, body: Value, topics: &[Topic], back: Back, then: Then) {
         let Some(s) = self.server.clone() else { return }; self.request(&s, method, path, body, true, Job { topics: topics.to_vec(), load: false, back, then });
     }
-    fn load_all(&mut self) { self.knock(); self.send_trips(); for t in [Topic::List, Topic::Items, Topic::Kitchen, Topic::Recipes, Topic::Groups, Topic::Shops, Topic::Status] { self.load(t); } if let Some(Place::Recipe(id) | Place::Cook(id)) = self.stack.last() { self.load(Topic::Recipe(*id)); } }
+    fn load_all(&mut self) { self.knock(); self.send_trips(); for t in [Topic::List, Topic::Items, Topic::Kitchen, Topic::Layout, Topic::Recipes, Topic::Groups, Topic::Shops, Topic::Status] { self.load(t); } if let Some(Place::Recipe(id) | Place::Cook(id)) = self.stack.last() { self.load(Topic::Recipe(*id)); } }
     /// A finished shop on its way to the server.
     pub(crate) fn sending(&self, trip: &str) -> bool { self.jobs.values().any(|j| matches!(&j.back, Back::Trip(t) if t == trip)) }
     pub(crate) fn changing(&self, t: Topic) -> bool { self.jobs.values().any(|j| !j.load && j.topics.contains(&t)) }
@@ -192,7 +194,7 @@ impl Core {
         fn read<T: DeserializeOwned>(v: &Value, into: &mut T) -> bool { match serde_json::from_value(v.clone()) { Ok(x) => { *into = x; true } Err(_) => false } }
         let before = if t == Topic::List { std::mem::take(&mut self.list) } else { vec![] };
         let (key, ok) = match t {
-            Topic::Items => ("items", read(&v, &mut self.items)), Topic::List => ("list", read(&v, &mut self.list)), Topic::Kitchen => ("kitchen", { let mut f = Facts::default(); let ok = read(&v, &mut f); if ok { self.take_facts(f); } ok }), Topic::Recipes => ("recipes", read(&v, &mut self.recipes)), Topic::Groups => ("groups", read(&v, &mut self.groups)), Topic::Shops => ("shops", read(&v, &mut self.shops)),
+            Topic::Items => ("items", read(&v, &mut self.items)), Topic::List => ("list", read(&v, &mut self.list)), Topic::Kitchen => ("kitchen", { let mut f = Facts::default(); let ok = read(&v, &mut f); if ok { self.take_facts(f); } ok }), Topic::Layout => ("layout", read(&v, &mut self.layout)), Topic::Recipes => ("recipes", read(&v, &mut self.recipes)), Topic::Groups => ("groups", read(&v, &mut self.groups)), Topic::Shops => ("shops", read(&v, &mut self.shops)),
             Topic::Devices => ("", read(&v, &mut self.devices)), Topic::Pairs => ("", read(&v, &mut self.pairs)),
             Topic::Status => { self.user = v["user"].as_str().unwrap_or("").into(); let u = json!(self.user); self.keep("user", u); ("", true) }
             Topic::Recipe(_) => { let mut r = Recipe::default(); if read(&v, &mut r) { self.remember(r); } ("", true) }
@@ -215,6 +217,7 @@ impl Core {
             "list" => { self.alert = by.filter(|b| self.settings.notify && !seen && *b != self.user && !self.user.is_empty()).map(Into::into); self.load(Topic::List); }
             "recipes" => { self.load(Topic::Recipes); self.load(Topic::Groups); if let Some(Place::Recipe(id) | Place::Cook(id)) = self.stack.last() { self.load(Topic::Recipe(*id)); } }
             "stores" => self.load(Topic::Shops),
+            "layouts" => self.load(Topic::Layout),
             _ => {}
         }
     }
@@ -252,6 +255,9 @@ impl Core {
         if self.sheet.is_some() { self.close(); }
         else if self.stack.pop().is_some() { self.left(); }
         else if self.server.is_some() && !self.typed().is_empty() { self.set_find(""); }
+        else if self.trading { self.trading = false; }
+        else if self.kitchen_map && self.tab() == "kitchen" { self.kitchen_map = false; self.spot = None; }
+        else if self.shop_map && self.tab() == "shop" { self.shop_map = false; self.spot = None; }
         else { self.deed(Deed::Leave, json!({})); }
     }
     /// What belongs to a page goes with it.
@@ -291,7 +297,7 @@ impl Core {
     fn forget(&mut self) {
         let (settings, look, now, offset, next) = (std::mem::take(&mut self.settings), std::mem::take(&mut self.look), self.now, self.offset, self.next); let deeds = std::mem::take(&mut self.deeds);
         *self = Core { settings: Settings { store: None, ..settings }, look, now, offset, next, deeds, ..Core::default() };
-        for k in ["server", "user", "items", "list", "kitchen", "walk", "unsent", "recipes", "groups", "shops", "opened"] { self.keep(k, Value::Null); }
+        for k in ["server", "user", "items", "list", "kitchen", "layout", "walk", "unsent", "recipes", "groups", "shops", "opened"] { self.keep(k, Value::Null); }
         self.keep_settings(); self.deed(Deed::Hush, json!({})); self.alarm();
     }
 
@@ -378,7 +384,7 @@ impl Core {
         let id = of.as_i64().unwrap_or(0); let word = value.as_str().unwrap_or(""); let field = |k: &str| trim(fields[k].as_str().unwrap_or("")).to_string();
         match name {
             // ---- the window
-            "tab" => { let same = self.tab() == word; self.close(); self.stack.clear(); self.left(); self.set_find(""); if !same { self.tab = word.into(); self.set_find(""); } }
+            "tab" => { let same = self.tab() == word; self.close(); self.stack.clear(); self.left(); self.set_find(""); self.spot = None; self.trading = false; if !same { self.tab = word.into(); self.set_find(""); } }
             "settings" => { self.close(); self.stack.push(Place::Settings); self.page_opened(); }
             "back" => self.back(),
             "close" => self.close(),
