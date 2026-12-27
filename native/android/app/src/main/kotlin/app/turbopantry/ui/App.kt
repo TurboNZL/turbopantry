@@ -38,33 +38,34 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import org.json.JSONObject
 import turbonzl.kit.*
+import turbonzl.kit.Words as KitWords
 
 @Composable
 fun App(m: Model) {
-    val join = m.window?.getJSONObject("screen")?.optJSONObject("join"); val chosen = m.look.text("style").ifEmpty { null }; val tour = rememberTour(chosen) // until somebody has chosen, the first screen shows what there is
-    KitTheme(if (join != null) tour.style else chosen ?: "liquid", m.look.text("palette").ifEmpty { "purple" }, m.look.optBoolean("follow", true), m.palettes) {
+    val join = m.window?.getJSONObject("screen")?.optJSONObject("join"); val chosen = m.look.text("style").ifEmpty { null }; val tour = rememberTour(chosen, m.plain.text("style")) // until somebody has chosen, the first screen shows what there is
+    KitTheme(if (join != null) tour.style else m.style, m.palette, m.follow, m.palettes) {
         val menus = remember { Menus() }; val layers = remember { Layers() }
         if (LocalLook.current.glass) LaunchedEffect(Unit) { GlassStage.open() }
-        CompositionLocalProvider(LocalMenus provides menus, LocalLayers provides layers) { Box(Modifier.fillMaxSize().background(LocalPalette.current.bg)) { m.window?.let { if (join != null) First(m, it.getJSONObject("screen"), join, tour, layers) else Shell(m, it, menus, layers) } } }
+        CompositionLocalProvider(LocalMenus provides menus, LocalLayers provides layers, LocalSaid provides m.words, LocalWords provides KitWords(m.words.back, m.words.cancel)) { Box(Modifier.fillMaxSize().background(LocalPalette.current.bg)) { m.window?.let { if (join != null) First(m, it.getJSONObject("screen"), join, tour, layers) else Shell(m, it, menus, layers) } } }
     }
 }
 
-private val THINGS = listOf(R.drawable.ic_l_chef_hat, R.drawable.ic_l_shopping_cart, R.drawable.ic_l_refrigerator, R.drawable.ic_l_book_open, R.drawable.ic_l_timer, R.drawable.ic_l_store, R.drawable.ic_l_package, R.drawable.ic_l_clipboard_list).map { Thing(it) }
 /** The first screen. The kit draws it; how far it is, and every sentence about this app, comes from the core. */
 @Composable
 private fun First(m: Model, s: JSONObject, j: JSONObject, tour: Tour, layers: Layers) {
     val behind = rememberLayerBackdrop(); val desk = remember { Desk { a, v, f -> m.use(a, v, f) } }; fun use(what: String, v: Any? = null) = j.act(what)?.let { m.use(it, v, desk.fields.toMap()) }
-    val how = j.optJSONArray("how").words(); val words = remember(how) { ConnectWords(j.text("app"), line = j.text("line"), how = how.zip(HowPicture.entries) { t, p -> How(p, t) }) }
+    val how = j.optJSONArray("how").words(); val things = remember { m.things.mapNotNull { icon(it) }.map { Thing(it) } }
+    val words = remember(how) { val w = m.words; ConnectWords(j.text("app"), w.welcome, j.text("line"), w.scan, w.typeCode, w.findCode, how.zip(HowPicture.entries) { t, p -> How(p, t) }, w.code, w.useCode, w.other, w.looking, w.connecting, w.found, w.done, { w.ready(it) }, w.failed, w.details, w.copy) }
     val state = when (Step.valueOf(j.text("step"))) { Step.welcome -> Joining.Welcome; Step.working -> Joining.Working(j.text("found").ifEmpty { null }); Step.done -> Joining.Done(j.text("found")); Step.failed -> Joining.Failed(j.text("why"), j.text("fix"), j.text("detail")) { use("help") } }
     BackHandler { m.ask("back") }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().then(if (layers.all.any { !it.leaving }) Modifier.clearAndSetSemantics { } else Modifier).layerBackdrop(behind)) {
-            ConnectPage(words, state, THINGS, scan = { use("scan") }, code = { t -> m.wrong(t).also { if (it == null) j.act("code")?.let { a -> m.use(a, null, mapOf("code" to t)) } } }, copy = { use("copy", it) }, back = { use("back") }, opened = { use("opened", tour.style) }, tour = tour, other = { Parts(m, j.optJSONArray("other").objects(), desk) }) { size ->
+            ConnectPage(words, state, things, scan = { use("scan") }, code = { t -> m.wrong(t).also { if (it == null) j.act("code")?.let { a -> m.use(a, null, mapOf("code" to t)) } } }, copy = { use("copy", it) }, back = { use("back") }, opened = { use("opened", tour.style) }, tour = tour, other = { Parts(m, j.optJSONArray("other").objects(), desk) }) { size ->
                 // the emblem fills only the middle of its drawing
                 Box(Modifier.size(size), contentAlignment = Alignment.Center) { Image(painterResource(R.drawable.ic_launcher_foreground), j.text("app"), Modifier.requiredSize(size * (108f / 55f))) }
             }
         }
-        Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)) { Notice(m.said?.text, behind, "Undo", null) { m.hush() } }
+        Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)) { Notice(m.said?.text, behind, m.words.undo, null) { m.hush() } }
         s.optJSONObject("sheet")?.let { x -> key(x.text("key")) { val own = remember { Desk { a, v, f -> m.use(a, v, f) } }; SheetOf(m, x, own) } }
         LayerHost(layers, behind)
     }
@@ -98,12 +99,12 @@ private fun Shell(m: Model, w: JSONObject, menus: Menus, layers: Layers) {
         val sides = if (attached) 0.dp else if (look.grouped) 8.dp else 12.dp
         Column(Modifier.align(Alignment.BottomCenter).then(under).imePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // a message does not push the page about: only what stays counts as room taken
-            Box(Modifier.padding(horizontal = sides.coerceAtLeast(8.dp))) { val n = m.said; Notice(n?.text, behind, "Undo", n?.undo?.let { u -> { m.hush(); m.use(u, null, emptyMap()) } }) { m.hush() } }
+            Box(Modifier.padding(horizontal = sides.coerceAtLeast(8.dp))) { val n = m.said; Notice(n?.text, behind, m.words.undo, n?.undo?.let { u -> { m.hush(); m.use(u, null, emptyMap()) } }) { m.hush() } }
             Column(Modifier.onSizeChanged { bottom = it.height }.then(if (attached && !full && tabs.isNotEmpty()) Modifier else Modifier.navigationBarsPadding()).then(if (typing || !attached) Modifier.padding(bottom = 8.dp) else Modifier), verticalArrangement = Arrangement.spacedBy(if (look.grouped) 2.dp else 8.dp)) {
                 val inset = Modifier.padding(horizontal = sides.coerceAtLeast(8.dp))
                 w.optJSONArray("running").objects().let { all -> if (all.isNotEmpty() && !typing) Column(inset.fillMaxWidth().bar(behind, RoundedCornerShape(minOf(look.card, 26.dp)), pane = 2).padding(horizontal = 4.dp)) { for (l in all) key(l.text("id")) { LineRow(l, desk, null) } } }
                 val foot = s.optJSONArray("foot").objects()
-                if (foot.isNotEmpty() && !typing) Row(inset.fillMaxWidth().bar(behind, RoundedCornerShape(if (look.glass) 32.dp else minOf(look.card, 26.dp)), pane = 2).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { for (b in foot) Press(b, desk, Modifier.weight(1f)) { rest() } }
+                if (foot.isNotEmpty() && !typing) Row(inset.fillMaxWidth().bar(behind, RoundedCornerShape(if (look.glass) 32.dp else minOf(look.card, 26.dp)), pane = 2).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { FootOf(foot, desk) { rest() } }
                 // with the keyboard up, what is being typed gets the room
                 if (tabs.isNotEmpty() && !typing && !full) Box(Modifier.padding(horizontal = sides)) { Dock(tabs.map { DockItem(icon(it.text("icon")) ?: R.drawable.ic_l_check, it.text("label"), it.text("count").toIntOrNull() ?: 0) }, at.coerceAtLeast(0), behind) { i -> m.use(json("act" to "tab"), tabs[i].text("id"), emptyMap()) } }
             }

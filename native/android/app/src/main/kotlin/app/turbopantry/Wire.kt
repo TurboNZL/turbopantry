@@ -22,7 +22,7 @@ object Wire {
     // a redirect is never followed: the sign-in would go along to wherever it points (Cloudflare Access sends strangers to its own page)
     private val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS).followRedirects(false).build()
     private val stream = client.newBuilder().readTimeout(60, TimeUnit.SECONDS).build() // the server says something every 25 seconds
-    /** What pictures of the server need to be let in: its host, and Cloudflare's two headers. */
+    /** What pictures of the server need to be let in: its host, and the headers the core gives for them. */
     @Volatile var pass: Pair<String, Map<String, String>> = "" to emptyMap()
     val pictures = OkHttpClient.Builder().addInterceptor { c -> val r = c.request(); val p = pass; c.proceed(if (p.second.isNotEmpty() && r.url.host == p.first) r.newBuilder().apply { p.second.forEach { (k, v) -> header(k, v) } }.build() else r) }.followRedirects(false).build()
 
@@ -35,8 +35,8 @@ object Wire {
     fun json(text: String): RequestBody = text.toByteArray().toRequestBody("application/json".toMediaType())
 
     /** The live stream: calls `heard` with each topic and who changed it, and with "open" when it is back after being away. */
-    fun listen(scope: CoroutineScope, url: String, headers: Map<String, String>, heard: suspend (String, String?) -> Unit): Job = scope.launch(Dispatchers.IO) {
-        pass = (url.toHttpUrlOrNull()?.host ?: "") to headers.filterKeys { it.startsWith("CF-") }
+    fun listen(scope: CoroutineScope, url: String, headers: Map<String, String>, pictures: Map<String, String>, waits: List<Long>, heard: suspend (String, String?) -> Unit): Job = scope.launch(Dispatchers.IO) {
+        pass = (url.toHttpUrlOrNull()?.host ?: "") to pictures
         var tries = 0; var away = false
         while (isActive) {
             try {
@@ -56,7 +56,7 @@ object Wire {
                     }
                 } finally { stop.cancel() }
             } catch (e: java.io.IOException) { /* tried again below */ }
-            away = true; delay(minOf(30_000L, 1000L shl minOf(tries++, 5)))
+            away = true; delay(waits[minOf(tries++, waits.lastIndex)])
         }
     }
 }

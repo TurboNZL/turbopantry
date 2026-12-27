@@ -1,7 +1,7 @@
 {
   "engine": {
     "repo": "TurboNZL/turboengine",
-    "ref": "9700d39"
+    "ref": "b024d32"
   },
   "modules": [
     "release-pipeline",
@@ -17,7 +17,8 @@
     "android-shell",
     "device-pairing",
     "engine-sync",
-    "prebuilt-release"
+    "prebuilt-release",
+    "screens"
   ],
   "themes": "on",
   "moved": {},
@@ -26,7 +27,7 @@
     "termux-server"
   ],
   "buildWorkflow": "release.yml",
-  "syncCheck": "pnpm install --frozen-lockfile --ignore-scripts && pnpm typecheck && pnpm test",
+  "syncCheck": "pnpm install --frozen-lockfile --ignore-scripts && pnpm typecheck && pnpm test && cargo test --locked --workspace --manifest-path native/Cargo.toml",
   "syncIgnore": [
     "android-shell/*",
     "appearance/apps/web/src/components/Layout.tsx",

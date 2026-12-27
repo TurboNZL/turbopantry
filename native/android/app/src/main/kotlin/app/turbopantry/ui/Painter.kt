@@ -50,6 +50,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import turbonzl.kit.*
 
+/** What the app says by itself, from the core. */
+val LocalSaid = staticCompositionLocalOf<app.turbopantry.Words> { error("no words") }
+
 /** What one page or sheet remembers while it shows: the text of its fields, and an action waiting for its yes. */
 class Desk(private val send: (JSONObject, Any?, Map<String, String>) -> Unit) {
     val fields = mutableStateMapOf<String, String>()
@@ -65,16 +68,16 @@ class Edge(val first: Boolean, val last: Boolean)
 fun Page(m: Model, s: JSONObject, desk: Desk, room: PaddingValues) {
     val state = rememberLazyGridState(); val gap = LocalLook.current.gap; val places = remember { HashMap<String, Int>() }; val look = s.text("look")
     LaunchedEffect(look) { places[look]?.let { state.animateScrollToItem(it, -240) } }
-    val at = s.text("at"); val was = remember { arrayOf(at) }; LaunchedEffect(at) { if (was[0] != at) { was[0] = at; state.scrollToItem(0) } }
+    val within = s.optJSONObject("places"); val at = within?.text("at").orEmpty(); val was = remember { arrayOf(at) }; LaunchedEffect(at) { if (was[0] != at) { was[0] = at; state.scrollToItem(0) } }
     BoxWithConstraints { val wide = maxWidth > 700.dp
         LazyVerticalGrid(GridCells.Fixed(if (wide) 4 else 2), Modifier.fillMaxSize().imePadding(), state, room, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             var n = 0; places.clear()
             fun whole(key: String, top: Dp, draw: @Composable LazyGridItemScope.() -> Unit) { n++; item(key, { GridItemSpan(maxLineSpan) }) { Box(Modifier.animateItem().padding(top = top)) { draw() } } }
-            val pages = s.optJSONArray("parts_of").objects()
+            val pages = within?.optJSONArray("all").objects()
             if (s.act("back") == null && s.text("title").isNotEmpty()) whole("title", 0.dp) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text(s.text("title"), Modifier.weight(1f).padding(start = 4.dp, bottom = 2.dp).semantics { heading() }, style = MaterialTheme.typography.headlineMedium); for (k in s.optJSONArray("by_title").objects()) KeyOf(k, desk, 44.dp) } }
             if (pages.isNotEmpty()) whole("pages", 4.dp) { val along = rememberScrollState(); val nth = pages.indexOfFirst { it.text("id") == at }
                 LaunchedEffect(nth, along.maxValue) { if (along.maxValue in 1..<Int.MAX_VALUE && pages.size > 1) along.animateScrollTo(along.maxValue * nth.coerceAtLeast(0) / (pages.size - 1)) } // the chosen one is in sight
-                Row(Modifier.horizontalScroll(along), horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (o in pages) Chip(o.text("label"), o.text("id") == at) { s.act("go")?.let { desk.use(it, o.text("id")) } } } }
+                Row(Modifier.horizontalScroll(along), horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (o in pages) Chip(o.text("label"), o.text("id") == at) { within?.act("go")?.let { desk.use(it, o.text("id")) } } } }
             for ((i, x) in s.optJSONArray("sections").objects().withIndex()) {
                 val id = "$at ${x.text("id").ifEmpty { "$i" }}"; val title = x.text("title"); val parts = x.optJSONArray("parts").objects(); places[x.text("id")] = n
                 fun head() { if (title.isNotEmpty()) whole("$id title", 14.dp) { Text(title, Modifier.padding(start = 6.dp, bottom = 5.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = LocalPalette.current.muted) } }
@@ -93,7 +96,7 @@ fun Page(m: Model, s: JSONObject, desk: Desk, room: PaddingValues) {
 fun SheetOf(m: Model, s: JSONObject, desk: Desk) {
     Sheet({ desk.use(s.getJSONObject("close")) }, s.text("title")) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 4.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Parts(m, s.optJSONArray("parts").objects(), desk) }
-        val foot = s.optJSONArray("foot").objects(); if (foot.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (b in foot) Press(b, desk, Modifier.weight(1f)) }
+        val foot = s.optJSONArray("foot").objects(); if (foot.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { FootOf(foot, desk) }
     }
     desk.waiting?.let { Question(it, desk) }
 }
@@ -156,9 +159,14 @@ private fun colour(mark: String): Color? { val p = LocalPalette.current; return 
 // ---------- small things ----------
 @Composable
 fun Press(b: JSONObject, desk: Desk, modifier: Modifier = Modifier, before: () -> Unit = {}) {
-    val tone = Tone.valueOf(b.text("tone")); val act = b.act()
-    if (act == null) { Text(b.text("label"), modifier, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge, color = LocalPalette.current.muted); return }
+    val tone = Tone.valueOf(b.text("tone")); val act = b.getJSONObject("act")
     KButton(b.text("label"), modifier, strong = tone == Tone.strong, bad = tone == Tone.bad, enabled = b.optBoolean("enabled"), icon = icon(b.text("icon"))) { before(); desk.use(act) }
+}
+/** Buttons beside each other, each as wide as the others, and words between them. Nothing else belongs in a foot. */
+@Composable
+fun RowScope.FootOf(parts: List<JSONObject>, desk: Desk, before: () -> Unit = {}) {
+    for (p in parts) if (p.text("part") == PartKind.buttons.name) { for (b in p.optJSONArray("buttons").objects()) Press(b, desk, Modifier.weight(1f), before) }
+        else Text(p.text("text"), Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge, color = LocalPalette.current.muted)
 }
 private fun items(menu: JSONArray?, desk: Desk) = menu.objects().map { i -> MenuItem(i.text("label"), i.optBoolean("bad"), i.optBoolean("on"), i.optBoolean("group"), icon(i.text("icon"))) { desk.use(i.getJSONObject("act")) } }
 @Composable
@@ -171,17 +179,18 @@ fun KeyOf(k: JSONObject, desk: Desk, size: Dp = 40.dp, bare: Boolean = false) {
     }
 }
 @Composable
-private fun Words(text: String, tone: Tone) { val p = LocalPalette.current; val t = MaterialTheme.typography; when (tone) {
+private fun WordsOf(text: String, tone: Tone) { val p = LocalPalette.current; val t = MaterialTheme.typography; when (tone) {
     Tone.plain, Tone.strong -> Text(text, style = t.bodyLarge)
     Tone.quiet -> Text(text, style = t.bodyMedium, color = p.muted)
     Tone.title -> Text(text, Modifier.padding(top = 4.dp).semantics { heading() }, style = t.titleSmall)
     Tone.big -> Text(text, Modifier.semantics { heading() }, style = t.headlineMedium)
+    Tone.figure -> Text(text, style = t.displaySmall)
     Tone.warn -> Text(text, style = t.bodyMedium, color = p.warn)
     Tone.bad -> Text(text, style = t.bodyMedium, color = p.bad)
 } }
 
 @Composable
-private fun AmountOf(a: JSONObject, desk: Desk, size: Dp = 38.dp) { val of = a.text("of"); val less = a.act("less"); val more = a.act("more"); val set = a.act("set"); Stepper(a.text("text"), of, "Less: $of", "More: $of", less?.let { { desk.use(it) } }, more?.let { { desk.use(it) } }, set?.let { { t -> desk.use(it, t) } }, unit = a.text("unit"), size = size) }
+private fun AmountOf(a: JSONObject, desk: Desk, size: Dp = 38.dp) { val said = LocalSaid.current; val of = a.text("of"); val less = a.act("less"); val more = a.act("more"); val set = a.act("set"); Stepper(a.text("text"), of, said.less(of), said.more(of), less?.let { { desk.use(it) } }, more?.let { { desk.use(it) } }, set?.let { { t -> desk.use(it, t) } }, unit = a.text("unit"), size = size) }
 
 // ---------- the one row ----------
 @Composable
@@ -196,7 +205,7 @@ fun LineRow(l: JSONObject, desk: Desk, edge: Edge?) {
     Row(Modifier.fillMaxWidth().onGloballyPositioned { corner = it.positionInRoot() }.follow(finger).then(if (edge != null) Modifier.squeeze(source, 0.985f).card(shape) else Modifier).clip(shape)
         .then(if (act != null || hold != null) Modifier.combinedClickable(source, LocalIndication.current, onLongClick = hold, onClick = { if (act != null) { if (ticked == false) haptic.performHapticFeedback(HapticFeedbackType.Confirm); desk.use(act) } }) else Modifier)
         .heightIn(min = if (edge != null) 52.dp else 46.dp).padding(start = if (edge != null) 14.dp else 2.dp, end = 4.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (ticked != null) { Box(Modifier.semantics { stateDescription = if (ticked) "ticked" else "not ticked" }) { Mark(ticked) }; Spacer(Modifier.width(12.dp)) }
+        if (ticked != null) { val state = LocalSaid.current.let { if (ticked) it.ticked else it.notTicked }; Box(Modifier.semantics { stateDescription = state }) { Mark(ticked) }; Spacer(Modifier.width(12.dp)) }
         val value = l.text("value"); val note = l.text("note")
         // a full dot is known, a ring is a guess
         if (mark != null && l.text("mark") != MarkKind.accent.name) { Box(Modifier.size(10.dp).then(if (l.optBoolean("guess")) Modifier.border(2.dp, mark, CircleShape) else Modifier.clip(CircleShape).background(mark))); Spacer(Modifier.width(12.dp)) }
@@ -214,14 +223,14 @@ fun LineRow(l: JSONObject, desk: Desk, edge: Edge?) {
 @Composable
 private fun TileOf(t: JSONObject, desk: Desk) {
     val menus = LocalMenus.current; val haptic = LocalHapticFeedback.current; val shape = RoundedCornerShape(LocalLook.current.card); val source = remember { MutableInteractionSource() }; val finger = remember { Finger() }; var corner by remember { mutableStateOf(Offset.Zero) }; val drop = with(LocalDensity.current) { 21.dp.toPx() }
-    Column(Modifier.fillMaxWidth().onGloballyPositioned { corner = it.positionInRoot() }.follow(finger).squeeze(source, 0.97f).card(shape).clip(shape).combinedClickable(source, LocalIndication.current, onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menus.open = MenuSpec(Rect(corner + finger.at, drop), items(t.optJSONArray("menu"), desk), t.text("title")) }) { desk.use(t.getJSONObject("act")) }) {
-        Photo(t.text("picture"), Modifier.fillMaxWidth().aspectRatio(4 / 3f))
+    Column(Modifier.fillMaxWidth().onGloballyPositioned { corner = it.positionInRoot() }.follow(finger).squeeze(source, 0.97f).card(shape).clip(shape).combinedClickable(source, LocalIndication.current, onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menus.open = MenuSpec(Rect(corner + finger.at, drop), items(t.optJSONArray("menu"), desk), t.text("title")) }) { t.act()?.let { desk.use(it) } }) {
+        Photo(t.getJSONObject("picture"), Modifier.fillMaxWidth().aspectRatio(4 / 3f))
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) { Text(t.text("title"), style = MaterialTheme.typography.titleSmall, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis); Text(t.text("note"), style = MaterialTheme.typography.bodySmall, color = LocalPalette.current.muted, maxLines = 1) }
     }
 }
 @Composable
-private fun Photo(url: String, modifier: Modifier) { val p = LocalPalette.current
-    Box(modifier.background(p.fg.copy(alpha = 0.05f)), contentAlignment = Alignment.Center) { Glyph(R.drawable.ic_l_book_open, null, Modifier.size(30.dp), p.muted.copy(alpha = 0.6f)); if (url.isNotEmpty()) AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+private fun Photo(o: JSONObject, modifier: Modifier) { val p = LocalPalette.current; val url = o.text("url")
+    Box(modifier.background(p.fg.copy(alpha = 0.05f)), contentAlignment = Alignment.Center) { icon(o.text("icon"))?.let { Glyph(it, null, Modifier.size(30.dp), p.muted.copy(alpha = 0.6f)) }; if (url.isNotEmpty()) AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
 }
 
 // ---------- the parts ----------
@@ -238,12 +247,14 @@ private fun ColumnScope.One(m: Model, all: List<JSONObject>, i: Int, desk: Desk)
 private fun ColumnScope.PartOf(m: Model, p: JSONObject, desk: Desk) {
     val act = p.act(); fun use(v: Any?) { if (act != null) desk.use(act, v) }
     when (PartKind.valueOf(p.text("part"))) {
-        PartKind.text -> Words(p.text("text"), Tone.valueOf(p.text("tone")))
+        PartKind.text -> WordsOf(p.text("text"), Tone.valueOf(p.text("tone")))
         PartKind.switch -> Column { var on by remember(p.toString()) { mutableStateOf(p.optBoolean("on")) }; Toggle(p.text("label"), on) { on = it; use(it) }; if (p.text("note").isNotEmpty()) Small(p.text("note")) }
         PartKind.choices -> {
             val on = p.optJSONArray("on").words(); val all = p.optJSONArray("options").objects()
             when (Spread.valueOf(p.text("set"))) {
                 Spread.pill -> Segments(all.map { o -> Seg(o.text("label"), o.text("id") in on, if (o.text("label").length > 10) 1.7f else 1f) { use(o.text("id")) } })
+                Spread.line -> Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (o in all) Chip(o.text("label"), o.text("id") in on) { use(o.text("id")) } }
+                Spread.tiles -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { for (two in all.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (o in two) { val yes = o.text("id") in on; Chip(o.text("label"), yes, Modifier.weight(1f), if (yes) ({ Glyph(R.drawable.ic_l_check, null, Modifier.size(16.dp)) }) else null) { use(o.text("id")) } }; if (two.size == 1) Spacer(Modifier.weight(1f)) } }
                 Spread.chips -> FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { for (o in all) Chip(o.text("label"), o.text("id") in on) { use(o.text("id")) } }
             }
         }
@@ -253,16 +264,16 @@ private fun ColumnScope.PartOf(m: Model, p: JSONObject, desk: Desk) {
         PartKind.field -> Typed(p.getJSONObject("field"), desk)
         PartKind.line -> LineRow(p, desk, null)
         PartKind.tile -> TileOf(p, desk)
-        PartKind.picture -> Photo(p.text("url"), Modifier.fillMaxWidth().aspectRatio(16 / 10f).clip(RoundedCornerShape(LocalLook.current.card)))
+        PartKind.picture -> Photo(p, Modifier.fillMaxWidth().aspectRatio(16 / 10f).clip(RoundedCornerShape(LocalLook.current.card)))
         PartKind.step -> StepOf(p, desk)
         PartKind.map -> MapOf(p, desk)
         PartKind.code -> { val text = p.text("text"); val b = remember(text) { com.journeyapps.barcodescanner.BarcodeEncoder().encodeBitmap(text, com.google.zxing.BarcodeFormat.QR_CODE, 640, 640).asImageBitmap() }; Image(b, p.text("label"), Modifier.align(Alignment.CenterHorizontally).size(260.dp).clip(RoundedCornerShape(12.dp)), filterQuality = FilterQuality.None) }
-        PartKind.busy -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Loading(Modifier.size(28.dp)); Words(p.text("text"), Tone.quiet) }
+        PartKind.busy -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Loading(Modifier.size(28.dp)); WordsOf(p.text("text"), Tone.quiet) }
         PartKind.blank -> icon(p.text("icon"))?.let { Blank(it, p.text("text")) }
         PartKind.appearance -> {
             val name = p.text("act"); fun set(what: String, v: Any) = desk.use(json("act" to name, "of" to what), v)
             val words = PreviewWords(p.text("search"), p.text("add"), p.text("title"), p.optJSONArray("lines").let { a -> List(a!!.length()) { a.getJSONArray(it).let { l -> l.getString(0) to l.getString(1) } } }, p.optJSONArray("menu").words())
-            AppearancePanel(m.look.text("style").ifEmpty { "liquid" }, m.look.text("palette").ifEmpty { "purple" }, m.look.optBoolean("follow", true), m.palettes, words, { set("style", it) }, { set("palette", it) }, { set("follow", it) })
+            AppearancePanel(m.style, m.palette, m.follow, m.palettes, words, { set("style", it) }, { set("palette", it) }, { set("follow", it) })
         }
     }
 }
@@ -275,7 +286,7 @@ private fun Picker(p: JSONObject, choose: (String) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text(p.text("label"), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); KButton(all.firstOrNull { it.text("id") == on }?.text("label") ?: on) { open = true } }
     if (open) Sheet({ open = false }, p.text("label")) { Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
         var group = ""; for (o in all) { val g = o.text("group"); if (g != group) { group = g; Text(g, Modifier.padding(start = 6.dp, top = 14.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall, color = LocalPalette.current.muted) }
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(minOf(LocalLook.current.card, 12.dp))).clickable { open = false; choose(o.text("id")) }.padding(horizontal = 8.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) { Text(o.text("label"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge); if (o.text("id") == on) Glyph(R.drawable.ic_l_check, "Chosen", Modifier.size(18.dp), LocalPalette.current.accent) } }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(minOf(LocalLook.current.card, 12.dp))).clickable { open = false; choose(o.text("id")) }.padding(horizontal = 8.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) { Text(o.text("label"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge); if (o.text("id") == on) Glyph(R.drawable.ic_l_check, LocalSaid.current.chosen, Modifier.size(18.dp), LocalPalette.current.accent) } }
     } }
 }
 
@@ -301,7 +312,7 @@ private fun StepOf(s: JSONObject, desk: Desk) {
         else if (x.optBoolean("bold")) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(x.text("text")) } else append(x.text("text")) } }
     val box = if (act == null) Modifier else Modifier.card(shape).clip(shape).then(if (now) Modifier.border(2.dp, p.accent, shape) else Modifier).clickable { desk.use(act) }.padding(16.dp)
     Row(Modifier.fillMaxWidth().then(box), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.padding(top = 1.dp).size(if (act != null) 34.dp else 26.dp).clip(CircleShape).background(if (done) p.good else p.accent), contentAlignment = Alignment.Center) { if (done) Glyph(R.drawable.ic_l_check, "Step ${s.optInt("number")}, finished", Modifier.size(18.dp), p.bg) else Text("${s.optInt("number")}", color = p.accentInk, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold) }
+        Box(Modifier.padding(top = 1.dp).size(if (act != null) 34.dp else 26.dp).clip(CircleShape).background(if (done) p.good else p.accent), contentAlignment = Alignment.Center) { if (done) Glyph(R.drawable.ic_l_check, LocalSaid.current.stepFinished("${s.optInt("number")}"), Modifier.size(18.dp), p.bg) else Text("${s.optInt("number")}", color = p.accentInk, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold) }
         Text(body, Modifier.weight(1f).graphicsLayer { alpha = if (done) 0.5f else 1f }, style = style)
     }
 }

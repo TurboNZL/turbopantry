@@ -36,6 +36,17 @@ class Model(private val app: Application) : AndroidViewModel(app) {
     private val turn = Mutex()
     private val folder = File(app.noBackupFilesDir, "kept").apply { mkdirs() }
 
+    private val hello = JSONObject(Rust.core("hello", "{}"))
+    /** What the app says by itself. */
+    val words = Words(hello.getJSONObject("words"))
+    /** The look while nobody has chosen one. */
+    val plain: JSONObject = hello.getJSONObject("look")
+    val style get() = look.text("style").ifEmpty { plain.text("style") }
+    val palette get() = look.text("palette").ifEmpty { plain.text("palette") }
+    val follow get() = look.optBoolean("follow", plain.optBoolean("follow"))
+    /** What goes round the emblem on the first screen. */
+    val things = hello.optJSONArray("things").words()
+
     /** What is to be seen; null until the core has answered the first time. */
     var window by mutableStateOf<JSONObject?>(null); private set
     /** Each page as it was last drawn, for the one that is sliding away. */
@@ -75,7 +86,7 @@ class Model(private val app: Application) : AndroidViewModel(app) {
     /** What is wrong with a code somebody typed, or null. The core answers this at once and changes nothing. */
     fun wrong(code: String): String? = JSONObject(Rust.core("code", json("text" to code).toString())).text("wrong").ifEmpty { null }
     fun hush() { said = null }
-    private fun say(text: String, undo: JSONObject? = null) { said = Said(text, undo); hush?.cancel(); hush = viewModelScope.launch { delay(if (undo != null) 9000 else 4500); said = null } }
+    private fun say(d: JSONObject, text: String, undo: JSONObject? = null) { said = Said(text, undo); hush?.cancel(); hush = viewModelScope.launch { delay((d.getDouble("seconds") * 1000).toLong()); said = null } }
 
     private fun run(d: JSONObject) {
         when (Deed.valueOf(d.text("do"))) {
@@ -83,15 +94,15 @@ class Model(private val app: Application) : AndroidViewModel(app) {
             Deed.listen -> { stream = d; if (seen || notify) listen() }
             Deed.hush -> { stream = null; live?.cancel(); live = null }
             Deed.keep -> keep(d.text("key"), d.opt("value"))
-            Deed.say -> say(d.text("text"), d.optJSONObject("undo"))
-            Deed.`open` -> try { app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(d.text("url"))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: android.content.ActivityNotFoundException) { say(d.text("url")) }
-            Deed.copy -> { app.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", d.text("text"))); say(d.text("said")) }
+            Deed.say -> say(d, d.text("text"), d.optJSONObject("undo"))
+            Deed.`open` -> try { app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(d.text("url"))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: android.content.ActivityNotFoundException) { say(d, d.text("url")) }
+            Deed.copy -> { app.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", d.text("text"))); say(d, d.text("said")) }
             Deed.scan -> act?.scan()
             Deed.photo -> { photo = d; act?.choosePhoto() }
-            Deed.alarm -> Timers.set(app, if (d.has("at")) d.getLong("at") else null, d.text("text"), d.optBoolean("sound"))
-            Deed.ring -> { say(d.text("text")); if (seen) Timers.ring(app, d.optBoolean("sound")) }
+            Deed.alarm -> Timers.set(app, if (d.has("at")) d.getLong("at") else null, d.text("text"), d.optBoolean("sound"), d.text("kind"))
+            Deed.ring -> { say(d, d.text("text")); if (seen) Timers.ring(app, d.optBoolean("sound")) }
             Deed.askNotify -> act?.askNotify()
-            Deed.notify -> Timers.notify(app, Timers.LIST, d.text("title"), d.text("text"))
+            Deed.notify -> Timers.notify(app, Timers.LIST, d.text("kind"), d.text("title"), d.text("text"))
             Deed.leave -> act?.moveTaskToBack(true)
         }
     }
@@ -101,7 +112,7 @@ class Model(private val app: Application) : AndroidViewModel(app) {
         if (key == "settings") notify = (value as? JSONObject)?.optBoolean("notify") == true
         viewModelScope.launch(thread) { val f = File(folder, "$key.json"); if (value == null || value == JSONObject.NULL) f.delete() else { val t = File(folder, "$key.new"); t.writeText(value.toString()); t.renameTo(f) } } // whole or not at all
     }
-    private fun listen() { val d = stream ?: return; live?.cancel(); live = Wire.listen(viewModelScope, d.text("url"), Wire.headers(d.getJSONObject("headers"))) { topic, by -> withContext(Dispatchers.Main) { now("event", json("topic" to topic, "by" to by, "seen" to seen)) } } }
+    private fun listen() { val d = stream ?: return; live?.cancel(); live = Wire.listen(viewModelScope, d.text("url"), Wire.headers(d.getJSONObject("headers")), Wire.headers(d.getJSONObject("pictures")), d.getJSONArray("tries").let { a -> List(a.length()) { a.getLong(it) } }) { topic, by -> withContext(Dispatchers.Main) { now("event", json("topic" to topic, "by" to by, "seen" to seen)) } } }
 
     /** The picture somebody chose, made small enough to send; null: none. */
     fun photo(jpeg: ByteArray?) { val d = photo ?: return; photo = null; if (jpeg == null) return; viewModelScope.launch { answer(d.getLong("id"), Wire.send("POST", d.text("url"), Wire.headers(d.getJSONObject("headers")), Wire.picture(jpeg))) } }

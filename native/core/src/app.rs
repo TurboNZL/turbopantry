@@ -17,7 +17,7 @@ use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use strum::VariantNames;
 pub(crate) use turbo_screens::act;
-use turbo_screens::Act;
+use turbo_screens::{Act, Icon, Words};
 
 /// What only the host can do. Written into Kotlin by a test, so that none is forgotten.
 #[derive(Clone, Copy, Debug, serde::Serialize, VariantNames)]
@@ -100,6 +100,10 @@ pub struct Core {
     saving: Option<(Recipe, Vec<Choice>)>,
 }
 const RECENT: usize = 40;
+/// The way to the code, under "Where do I find it?".
+pub(crate) const HOW: [&str; 3] = ["Open TurboPantry on your computer.", "Go to Settings, then Server, and choose Pair a device.", "Point this phone at the code it shows."];
+/// How long to wait before each new try for the live stream, in milliseconds; the last one is for every try after it.
+const TRIES: [u32; 6] = [1000, 2000, 4000, 8000, 16_000, 30_000];
 
 impl Core {
     /// One question or event. Everything but `screen` answers with deeds.
@@ -108,6 +112,7 @@ impl Core {
         if let Some(n) = a["now"].as_f64() { self.now = n; }
         if let Some(o) = a["offset"].as_f64() { self.offset = o; }
         match name {
+            "hello" => return Self::hello(),
             "screen" => return serde_json::to_string(&self.window()).unwrap_or_default(),
             "start" => self.start(&a["kept"]),
             "act" => self.act(a["act"].as_str().unwrap_or(""), &a["of"], &a["value"], &a["fields"]),
@@ -123,6 +128,13 @@ impl Core {
         json!({ "deeds": std::mem::take(&mut self.deeds) }).to_string()
     }
 
+    /// What a painter has to know before the first page, asked for once: every word it says by itself, the look while nobody has chosen one, and what goes round the
+    /// emblem on the first screen.
+    fn hello() -> String {
+        json!({ "words": Words { how: HOW.map(Into::into).into(), ..Words::of("TurboPantry") }, "look": { "style": "liquid", "palette": "purple", "follow": true },
+            "things": [Icon::ChefHat, Icon::ShoppingCart, Icon::Refrigerator, Icon::BookOpen, Icon::Timer, Icon::Store, Icon::Package, Icon::ClipboardList] }).to_string()
+    }
+
     // ---------- the server ----------
     fn start(&mut self, kept: &Value) {
         fn read<T: DeserializeOwned>(v: &Value) -> Option<T> { serde_json::from_value(v.clone()).ok() }
@@ -135,7 +147,11 @@ impl Core {
         self.layout = read(&kept["layout"]).unwrap_or_default(); self.walk = read(&kept["walk"]).unwrap_or_default(); self.unsent = read(&kept["unsent"]).unwrap_or_default(); self.away = read(&kept["away"]).unwrap_or_default(); self.hide_bought();
         if self.server.is_some() { self.listen(); self.load_all(); }
     }
-    pub(crate) fn deed(&mut self, d: Deed, mut more: Value) { more["do"] = json!(d); self.deeds.push(more); }
+    pub(crate) fn deed(&mut self, d: Deed, mut more: Value) {
+        // what may end in a message says how long that stays; longer when it can be undone
+        if matches!(d, Deed::Say | Deed::Ring | Deed::Copy | Deed::Open) { more["seconds"] = json!(if more["undo"].is_null() { 4.5 } else { 9.0 }); }
+        more["do"] = json!(d); self.deeds.push(more);
+    }
     pub(crate) fn keep(&mut self, key: &str, value: Value) { self.deed(Deed::Keep, json!({ "key": key, "value": value })); }
     fn keep_settings(&mut self) { let v = json!(self.settings); self.keep("settings", v); }
     pub(crate) fn say(&mut self, text: impl Into<String>) { let t: String = text.into(); self.deed(Deed::Say, json!({ "text": t })); }
@@ -145,7 +161,10 @@ impl Core {
         if let Some(a) = &s.access { h["CF-Access-Client-Id"] = json!(a.id); h["CF-Access-Client-Secret"] = json!(a.secret); }
         (format!("{}{path}", s.url), h)
     }
-    fn listen(&mut self) { if let Some(s) = &self.server { let (url, headers) = Self::way(s, "/api/events"); self.deed(Deed::Listen, json!({ "url": url, "headers": headers })); } }
+    fn listen(&mut self) { if let Some(s) = &self.server { let (url, headers) = Self::way(s, "/api/events");
+        // pictures are open to whoever Cloudflare lets in: they need its two headers and never the sign-in
+        let pictures: Map<String, Value> = headers.as_object().into_iter().flatten().filter(|h| h.0.starts_with("CF-")).map(|(k, v)| (k.clone(), v.clone())).collect();
+        self.deed(Deed::Listen, json!({ "url": url, "headers": headers, "pictures": pictures, "tries": TRIES })); } }
     fn request(&mut self, to: &Server, method: &str, path: &str, body: Value, turn: bool, job: Job) {
         self.next += 1; let (url, headers) = Self::way(to, path);
         self.deed(Deed::Request, json!({ "id": self.next, "method": method, "url": url, "headers": headers, "body": if body.is_null() { Value::Null } else { json!(body.to_string()) }, "turn": turn }));
@@ -234,7 +253,7 @@ impl Core {
         let names = |a: &[Entry], b: &[Entry]| a.iter().filter(|e| !b.iter().any(|x| x.id == e.id)).map(|e| title_case(&e.name)).collect::<Vec<_>>();
         let say = |verb: &str, n: Vec<String>| (!n.is_empty()).then(|| format!("{verb} {}{}", n.iter().take(2).cloned().collect::<Vec<_>>().join(" and "), if n.len() > 2 { format!(" and {} more", n.len() - 2) } else { String::new() }));
         let what: Vec<String> = [say("added", names(&self.list, before)), say("took off", names(before, &self.list))].into_iter().flatten().collect();
-        if !what.is_empty() { self.deed(Deed::Notify, json!({ "title": "Shopping list", "text": format!("{by} {}", what.join(", ")) })); }
+        if !what.is_empty() { self.deed(Deed::Notify, json!({ "kind": "Shopping list", "title": "Shopping list", "text": format!("{by} {}", what.join(", ")) })); }
     }
 
     // ---------- helpers ----------
@@ -253,7 +272,7 @@ impl Core {
         let rung: Vec<String> = self.timers.iter_mut().filter(|t| !t.rang && t.ends.is_some_and(|e| e <= now)).map(|t| { t.rang = true; t.label.clone() }).collect();
         if !rung.is_empty() { for l in rung { let sound = self.settings.timer_sound; self.deed(Deed::Ring, json!({ "text": format!("Timer done: {l}"), "sound": sound })); } self.alarm(); }
     }
-    fn alarm(&mut self) { let first = self.timers.iter().filter(|t| !t.rang).filter_map(|t| t.ends.map(|e| (e, t.label.clone()))).min_by(|a, b| a.0.total_cmp(&b.0)); let sound = self.settings.timer_sound; self.deed(Deed::Alarm, match first { Some((at, l)) => json!({ "at": at, "text": format!("Timer done: {l}"), "sound": sound }), None => json!({}) }); }
+    fn alarm(&mut self) { let first = self.timers.iter().filter(|t| !t.rang).filter_map(|t| t.ends.map(|e| (e, t.label.clone()))).min_by(|a, b| a.0.total_cmp(&b.0)); let sound = self.settings.timer_sound; self.deed(Deed::Alarm, match first { Some((at, l)) => json!({ "at": at, "text": format!("Timer done: {l}"), "sound": sound, "kind": if sound { "Timers" } else { "Timers without sound" } }), None => json!({}) }); }
     /// When the screen has to be asked for again by itself.
     pub(crate) fn wait(&self) -> Option<f64> { self.timers.iter().filter(|t| !t.rang).filter_map(|t| t.ends.map(|e| self.now + (e - self.now).max(1.0) % 1000.0 + 1.0)).min_by(f64::total_cmp) }
 

@@ -34,6 +34,8 @@ fn ways() -> Vec<Vec<(&'static str, Value, Value)>> {
 }
 fn go(way: &[(&'static str, Value, Value)]) -> Core { let mut c = core(); for (a, of, v) in way { act(&mut c, a, of.clone(), v.clone()); } c }
 
+/// What this app describes with, and so what its own painter draws until the shared one does.
+const DRAWN: [&str; 16] = ["text", "switch", "choices", "pick", "number", "buttons", "field", "line", "tile", "picture", "step", "map", "code", "busy", "blank", "appearance"];
 #[test]
 fn every_action_on_every_screen_is_answered() {
     let (mut parts, mut icons, mut n) = (BTreeSet::new(), BTreeSet::new(), 0);
@@ -50,7 +52,7 @@ fn every_action_on_every_screen_is_answered() {
     let mut c = Core::default(); let mut k = kept(); for x in ["items", "list", "kitchen"] { k[x] = json!([]); } call(&mut c, "start", json!({ "kept": k })); let s = call(&mut c, "screen", json!({})).to_string(); assert!(s.contains("Often on a list") && s.contains("Paste a list"));
     // a code is only there after the server has answered
     let mut c = go(&[("pairing", Value::Null, Value::Null)]); let r = call(&mut c, "act", json!({ "act": "makeCode", "fields": { "address": "https://x.org" } })); let id = &r["deeds"].as_array().unwrap().iter().find(|d| d["do"] == "request").unwrap()["id"]; call(&mut c, "answer", json!({ "id": id, "status": 201, "body": "{\"code\":\"TP1-x\"}" })); named(&call(&mut c, "screen", json!({})), "part", &mut parts);
-    assert_eq!(parts, Part::VARIANTS.iter().map(|x| x.to_string()).collect(), "a part nobody uses, or one that was not tried");
+    assert_eq!(parts, DRAWN.iter().map(|x| x.to_string()).collect(), "a part the painter has no way to draw, or one that was not tried");
 }
 #[test]
 fn secrets_go_to_the_server_and_nowhere_else() {
@@ -71,12 +73,20 @@ fn a_server_from_before() {
     call(&mut c, "answer", json!({ "id": health(&r), "status": 200, "body": "{\"name\":\"TurboPantry\"}" })); assert!(call(&mut c, "screen", json!({})).to_string().contains("Update your server"));
     let r = call(&mut c, "wake", json!({})); call(&mut c, "answer", json!({ "id": health(&r), "status": 200, "body": "{\"name\":\"TurboPantry\",\"features\":[\"kitchen\"]}" })); assert_eq!(call(&mut c, "screen", json!({}))["screen"]["title"], "Shop");
 }
+/// What a painter is told once, and what comes with each message, so that no platform has a rule of its own for it.
+#[test]
+fn a_painter_has_nothing_to_make_up() {
+    let mut c = core(); let h = call(&mut c, "hello", json!({})); for w in Words::NAMES { assert!(h["words"][w].as_str().is_some_and(|x| !x.is_empty()), "{w}"); } assert_eq!(h["words"]["how"].as_array().unwrap().len(), 3); assert_eq!(h["things"].as_array().unwrap().len(), 8); assert_eq!(h["look"]["style"], "liquid");
+    let r = call(&mut c, "start", json!({ "kept": kept() })); let l = r["deeds"].as_array().unwrap().iter().find(|d| d["do"] == "listen").unwrap(); assert_eq!(l["pictures"], json!({ "CF-Access-Client-Id": "i", "CF-Access-Client-Secret": "s" }), "never the sign-in"); assert_eq!(l["tries"][5], 30_000);
+    let said = |r: &Value| r["deeds"].as_array().unwrap().iter().find(|d| d["do"] == "copy" || d["do"] == "say").unwrap().clone(); assert_eq!(said(&act(&mut c, "copy", json!("x"), Value::Null))["seconds"], 4.5);
+    let r = act(&mut c, "state", json!(1), json!("out")); let id = r["deeds"].as_array().unwrap().iter().find(|d| d["do"] == "request").unwrap()["id"].clone(); assert!(id.is_u64());
+}
 #[test]
 fn an_unreadable_question_does_no_harm() { let mut c = core(); for (n, a) in [("act", "{"), ("answer", "[]"), ("nothing", "{}"), ("start", "{\"kept\":{\"items\":7}}")] { c.call(n, a); } assert!(c.call("screen", "").contains("key")); }
 #[test]
 fn the_painters_names_are_up_to_date() {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../android/app/src/main/kotlin/app/turbopantry/Kinds.kt");
-    let want = format!("// Written by native/core/tests/screens.rs (WRITE=1 cargo test -p pantry-core --test screens). Do not edit.\n@file:Suppress(\"EnumEntryName\")\npackage app.turbopantry\n\n{}{}{}{}{}{}{}{}{}", kotlin("PartKind", Part::VARIANTS), kotlin("Tone", Tone::VARIANTS), kotlin("MarkKind", Mark::VARIANTS), kotlin("SetKind", Set::VARIANTS), kotlin("Spread", Spread::VARIANTS), kotlin("Typing", Typing::VARIANTS), kotlin("IconName", Icon::VARIANTS), kotlin("Deed", Deed::VARIANTS), kotlin("Step", Step::VARIANTS));
+    let want = format!("// Written by native/core/tests/screens.rs (WRITE=1 cargo test -p pantry-core --test screens). Do not edit.\n@file:Suppress(\"EnumEntryName\")\npackage app.turbopantry\n\n{}{}{}{}{}{}{}{}{}\n/** What the app says by itself, from the core. */\n{}", kotlin("PartKind", &DRAWN), kotlin("Tone", Tone::VARIANTS), kotlin("MarkKind", Mark::VARIANTS), kotlin("SetKind", Set::VARIANTS), kotlin("Spread", Spread::VARIANTS), kotlin("Typing", Typing::VARIANTS), kotlin("IconName", Icon::VARIANTS), kotlin("Deed", Deed::VARIANTS), kotlin("Step", Step::VARIANTS), kotlin_words());
     if std::env::var("WRITE").is_ok() { std::fs::write(path, &want).unwrap(); }
     assert_eq!(std::fs::read_to_string(path).unwrap_or_default(), want, "run: WRITE=1 cargo test -p pantry-core --test screens");
 }

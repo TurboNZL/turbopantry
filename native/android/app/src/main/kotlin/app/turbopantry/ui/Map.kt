@@ -65,7 +65,7 @@ fun MapOf(p: JSONObject, desk: Desk) {
 
 private fun draw(p: JSONObject, wide: Float, most: Float, u: Float, write: (String, Boolean) -> TextLayoutResult): Drawing {
     val all = p.optJSONArray("boxes").objects().map { Solid(it) }; val walk = p.optJSONArray("path").let { a -> List(a?.length() ?: 0) { i -> a!!.getJSONArray(i).let { Offset(it.getDouble(0).toFloat(), it.getDouble(1).toFloat()) } } }
-    val front = walk.isNotEmpty(); fun flat(x: Float, y: Float, z: Float) = if (front) Offset(x, y * 0.58f - z * 0.5f) else Offset((x - y) * 0.866f, (x + y) * 0.5f - z * 0.62f)
+    val front = p.optBoolean("front"); fun flat(x: Float, y: Float, z: Float) = if (front) Offset(x, y * 0.58f - z * 0.5f) else Offset((x - y) * 0.866f, (x + y) * 0.5f - z * 0.62f)
     val seen = all.flatMap { b -> listOf(b.x, b.x2).flatMap { x -> listOf(b.y, b.y2).flatMap { y -> listOf(flat(x, y, b.z), flat(x, y, b.z2)) } } } + walk.map { flat(it.x, it.y, 0f) }; if (seen.isEmpty()) return Drawing(0f, emptyList(), emptyList(), emptyList())
     val left = seen.minOf { it.x }; val right = seen.maxOf { it.x }; val top = seen.minOf { it.y }; val bottom = seen.maxOf { it.y }; val rim = 14 * u
     val scale = minOf((wide - 2 * rim) / (right - left).coerceAtLeast(0.1f), (most - 2 * rim) / (bottom - top).coerceAtLeast(0.1f)); val height = (bottom - top) * scale + 2 * rim; val from = Offset((wide - (right - left) * scale) / 2 - left * scale, rim - top * scale)

@@ -16,6 +16,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
         with: { path: "~/.cargo/registry\n~/.cargo/bin\nnative/target", key: "native-${{ hashFiles('native/Cargo.lock') }}", restore-keys: native- }
+      - name: The shared screens are as the engine has them, and the painter has no words of its own
+        run: node scripts/screens-gate.mjs
       - name: The core for phones
         working-directory: native
         run: |
