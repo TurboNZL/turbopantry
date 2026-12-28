@@ -12,6 +12,7 @@ pub mod links;
 pub mod map;
 pub mod method;
 pub mod model;
+pub mod pages;
 pub mod screens;
 pub mod stock;
 mod text;

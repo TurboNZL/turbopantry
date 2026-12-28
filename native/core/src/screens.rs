@@ -6,7 +6,8 @@ use crate::items::{item_key, match_items, parse_quick_add, search_items, sort_na
 use crate::links::{self, Choice as Link};
 use crate::map;
 use crate::method::{find_times, highlight_step};
-use crate::model::{Entry, Recipe, Summary};
+use crate::model::{Entry, Recipe as Dish, Summary};
+use crate::pages::{self, Cook, Cooking, Kitchen, Outdated, Recipe, Settings, Shop, Write};
 use crate::kitchen::{words, State, Status};
 use crate::text::{civil, millis};
 use crate::walk;
@@ -31,39 +32,45 @@ fn choice(label: impl Into<String>, on: bool, a: Act) -> MenuItem { item(label, 
 fn photo(url: String) -> Picture { Picture { url, icon: Some(Icon::BookOpen), ..Picture::default() } }
 fn number(label: &str, note: &str, amount: Amount) -> Part { Part::Number { label: label.into(), note: note.into(), amount } }
 fn blank(icon: Icon, text: &str) -> Part { Part::Blank { icon, text: text.into() } }
-fn bare(id: &str, parts: Vec<Part>) -> Section { section(id, "", Set::Bare, parts) }
-fn card(id: &str, title: &str, parts: Vec<Part>) -> Section { section(id, title, Set::Card, parts) }
+/// A section, by the name the layouts know it by (pages.rs).
+fn section(name: impl PageName, id: impl Into<String>, title: impl Into<String>, set: Set, parts: Vec<Part>) -> Section { turbo_screens::section(id, title, set, parts).named(name) }
+fn bare(name: impl PageName, id: &str, parts: Vec<Part>) -> Section { section(name, id, "", Set::Bare, parts) }
+fn card(name: impl PageName, id: &str, title: &str, parts: Vec<Part>) -> Section { section(name, id, title, Set::Card, parts) }
 fn mark(s: State) -> Mark { match s { State::Have => Mark::Good, State::Low => Mark::Warn, State::Out => Mark::Bad, _ => Mark::None } }
 fn held(i: &Item) -> String { if i.out() { "out".into() } else { format_stock(i.qty, i.unit()) } }
 /// "probably · bought 3 days ago"
 fn because(s: &Status) -> String { match (s.guess && !matches!(s.state, State::Unsure), s.why.is_empty()) { (true, true) => "probably".into(), (true, false) => format!("probably · {}", s.why), _ => s.why.clone() } }
 
 impl Core {
-    pub fn window(&self) -> Window {
+    /// Everything there is to see.
+    pub fn window(&self) -> Window { self.page().1 }
+    /// The same, with the name of its page (pages.rs); the first screen has none, the kit draws it.
+    pub fn page(&self) -> (&'static str, Window) {
         let open = self.stay().map_or_else(|| self.list.iter().filter(|e| !self.in_trolley(e.id)).count(), |s| s.things.iter().filter(|t| t.got.is_none()).count()); let place = self.stack.last(); let tab = self.tab(); let out = self.server.is_none() || self.joining.is_some() || self.shut.is_some() || self.entering;
-        let (key, mut screen) = match place {
-            _ if out => ("connect".into(), self.connecting()),
-            Some(Place::Recipe(id)) => (format!("recipe {id}"), self.recipe_page(*id)),
-            Some(Place::Cook(id)) => (format!("cook {id}"), self.cooking(*id)),
-            Some(Place::Import) => (format!("import {}", self.drafts * u64::from(self.draft.is_some())), self.form_page("Import a recipe")),
-            Some(Place::Edit(r)) => (format!("edit {}", self.drafts), self.form_page(if r.is_some() { "Edit recipe" } else { "New recipe" })),
-            Some(Place::Settings) => ("settings".into(), self.settings_page()),
-            _ if self.old => ("old".into(), self.outdated()),
-            None => (tab.into(), match tab { "cook" => self.recipes_page(), "kitchen" => self.kitchen(), _ => self.shopping() }),
+        let (page, key, mut screen): (&'static str, String, Screen) = match place {
+            _ if out => ("", "connect".into(), self.connecting()),
+            Some(Place::Recipe(id)) => (Recipe::PAGE, format!("recipe {id}"), self.recipe_page(*id)),
+            Some(Place::Cook(id)) => (Cooking::PAGE, format!("cook {id}"), self.cooking(*id)),
+            Some(Place::Import) => (Write::PAGE, format!("import {}", self.drafts * u64::from(self.draft.is_some())), self.form_page("Import a recipe")),
+            Some(Place::Edit(r)) => (Write::PAGE, format!("edit {}", self.drafts), self.form_page(if r.is_some() { "Edit recipe" } else { "New recipe" })),
+            Some(Place::Settings) => (Settings::PAGE, "settings".into(), self.settings_page()),
+            _ if self.old => (Outdated::PAGE, "old".into(), self.outdated()),
+            None => { let (page, s) = match tab { "cook" => (Cook::PAGE, self.recipes_page()), "kitchen" => (Kitchen::PAGE, self.kitchen()), _ => (Shop::PAGE, self.shopping()) }; (page, tab.into(), s) }
         };
+        pages::arrange(page, &mut screen);
         if place.is_some() && !out { screen.back = Some(act("back")); }
         screen.sheet = self.sheet.as_ref().and_then(|s| self.sheet_of(s));
-        Window {
+        (page, Window {
             key, depth: self.stack.len(), tab: if out { String::new() } else if tab == "settings" { if self.tab.is_empty() { "shop".into() } else { self.tab.clone() } } else { tab.into() },
             tabs: if !out { TABS.iter().map(|(id, l, i)| Tab { id: (*id).into(), label: (*l).into(), icon: *i, count: if *id == "shop" && open > 0 { open.to_string() } else { String::new() } }).collect() } else { vec![] },
             screen, running: self.timers.iter().map(|t| self.timer(t)).collect(), again: self.wait(),
-        }
+        })
     }
     fn find_box(&self, hint: &str) -> Option<Find> { let f = self.find.get(&self.find_key()); Some(Find { hint: hint.into(), clear: "Clear".into(), text: f.map(|f| f.0.clone()).unwrap_or_default(), turn: f.map_or(0, |f| f.1), live: act("find"), enter: act("enter") }) }
     /// Why a page may be out of date or empty.
-    fn state(&self, t: Topic) -> Vec<Section> {
+    fn state(&self, t: Topic, trouble: impl PageName, busy: impl PageName) -> Vec<Section> {
         let known = self.known.contains(&t);
-        match &self.trouble { Some(w) => vec![bare("trouble", vec![text(Tone::Warn, if known { format!("{w} This is what was here last.") } else { w.clone() })])], None if !known => vec![bare("busy", vec![Part::Busy { text: "Loading…".into() }])], None => vec![] }
+        match &self.trouble { Some(w) => vec![bare(trouble, "trouble", vec![text(Tone::Warn, if known { format!("{w} This is what was here last.") } else { w.clone() })])], None if !known => vec![bare(busy, "busy", vec![Part::Busy { text: "Loading…".into() }])], None => vec![] }
     }
     fn timer(&self, t: &Timer) -> Line {
         let left = t.ends.map_or(t.left, |e| ((e - self.now) / 1000.0).max(0.0));
@@ -73,38 +80,38 @@ impl Core {
 
     // ---------- shop ----------
     fn shopping(&self) -> Screen {
-        let typed = self.typed(); let gear = key(Icon::Settings, "Settings", act("settings")); let mut s = Screen { title: "Shop".into(), find: self.find_box("Milk, 750 g chicken…"), tools: vec![gear], ..Screen::default() };
-        if !typed.is_empty() { s.sections = vec![section("offers", "", Set::Lines, self.offers())]; return s; }
+        let typed = self.typed(); let gear = key(Icon::Settings, "Settings", act("settings")).named(Shop::Settings); let mut s = Screen { title: "Shop".into(), find: self.find_box("Milk, 750 g chicken…"), tools: vec![gear], ..Screen::default() };
+        if !typed.is_empty() { s.sections = vec![section(Shop::Offers, "offers", "", Set::Lines, self.offers())]; return s; }
         if let Some(stay) = self.stay() { self.away_page(&mut s, stay); return s; }
-        s.sections = self.state(Topic::List); let known = self.known.contains(&Topic::List) && self.known.contains(&Topic::Items);
+        s.sections = self.state(Topic::List, Shop::Trouble, Shop::Busy); let known = self.known.contains(&Topic::List) && self.known.contains(&Topic::Items);
         let mut shops = vec![choice("Usual order", self.shop().is_none(), act("store"))]; shops.extend(self.shops.iter().map(|x| choice(&x.name, self.settings.store == Some(x.id), act("store").of(x.id)))); shops.push(pic(Icon::Plus, "Another shop", act("newShopSheet")).apart()); shops.push(pic(Icon::MapPin, "Away from home", act("leaving")));
-        if !self.list.is_empty() || !self.shops.is_empty() || !self.known_of.is_empty() { s.by_title = vec![menu_key(Icon::Store, "Where are you?", shops).word(self.shop().map_or("Any shop", |x| &x.name))]; if !self.list.is_empty() { s.by_title.push(key(Icon::Map, "Map of the shop", act("shopMap")).lit(self.shop_map)); } }
+        if !self.list.is_empty() || !self.shops.is_empty() || !self.known_of.is_empty() { s.by_title = vec![menu_key(Icon::Store, "Where are you?", shops).word(self.shop().map_or("Any shop", |x| &x.name)).named(Shop::WhereAreYou)]; if !self.list.is_empty() { s.by_title.push(key(Icon::Map, "Map of the shop", act("shopMap")).lit(self.shop_map).named(Shop::ShowMap)); } }
         let (got, open): (Vec<&Entry>, Vec<&Entry>) = self.list.iter().partition(|e| self.in_trolley(e.id)); let soon = self.soon();
-        if got.is_empty() && !soon.is_empty() { s.sections.push(section("soon", "Probably need soon", Set::Bare, vec![Part::Buttons { buttons: soon.iter().map(|i| button(i.title(), act("add").of(i.id)).icon(Icon::Plus)).collect() }])); }
+        if got.is_empty() && !soon.is_empty() { s.sections.push(section(Shop::Soon, "soon", "Probably need soon", Set::Bare, vec![Part::Buttons { buttons: soon.iter().map(|i| button(i.title(), act("add").of(i.id)).icon(Icon::Plus)).collect() }])); }
         if self.shop_map && !self.list.is_empty() { let foot = std::mem::take(&mut s.sections); s.sections = foot.into_iter().filter(|x| x.id == "trouble").collect(); self.shop_plan(&mut s, &open); if !got.is_empty() { s.foot = self::foot([done(got.len(), self.list.len())]); } return s; }
         // in the order of the shop; what stands in the same part of it is one card, and a part that is reached twice comes twice
         let mut left = open.clone(); let mut parts: Vec<(&str, Vec<Part>)> = vec![];
         for g in self.plan().order { let (mine, rest): (Vec<_>, Vec<_>) = left.into_iter().partition(|e| e.category == g); left = rest; if mine.is_empty() { continue; } let a = walk::area(&g); let new: Vec<Part> = mine.into_iter().map(|e| self.entry(e).into()).collect(); match parts.last_mut() { Some(p) if p.0 == a => p.1.extend(new), _ => parts.push((a, new)) } }
         if !left.is_empty() { parts.push(("Other", left.into_iter().map(|e| self.entry(e).into()).collect())); }
-        s.sections.extend(parts.into_iter().enumerate().map(|(n, (a, p))| section(format!("{a} {n}"), a, Set::Lines, p)));
+        s.sections.extend(parts.into_iter().enumerate().map(|(n, (a, p))| section(Shop::List, format!("{a} {n}"), a, Set::Lines, p)));
         // until something was bought for the first time: what most lists start with, and other ways to fill one
         let new = known && self.known_of.iter().all(|k| k.bought.is_empty() && k.said.is_none()) && self.unsent.is_empty() && got.is_empty();
-        if new { let left: Vec<Button> = OFTEN.iter().filter(|n| !self.list.iter().any(|e| item_key(&e.name) == item_key(n))).map(|n| button(*n, act("often").of(*n)).icon(Icon::Plus)).collect(); if !left.is_empty() { s.sections.push(section("often", "Often on a list", Set::Bare, vec![Part::Buttons { buttons: left }])); }
-            s.sections.push(section("bring", "Or bring something along", Set::Lines, vec![Line { id: "paste".into(), icon: Some(Icon::ClipboardList), title: "Paste a list".into(), act: Some(act("paste")), ..Line::default() }.into(), Line { id: "import".into(), icon: Some(Icon::Link2), title: "Import a recipe".into(), act: Some(act("import")), ..Line::default() }.into()])); }
-        if self.list.is_empty() && known && !new { s.sections.push(bare("none", vec![blank(Icon::ShoppingCart, "Nothing to buy.")])); }
-        if !got.is_empty() { s.sections.push(section("trolley", "In the trolley", Set::Lines, got.iter().map(|e| self.entry(e).into()).collect())); s.foot = foot([done(got.len(), self.list.len())]); }
+        if new { let left: Vec<Button> = OFTEN.iter().filter(|n| !self.list.iter().any(|e| item_key(&e.name) == item_key(n))).map(|n| button(*n, act("often").of(*n)).icon(Icon::Plus)).collect(); if !left.is_empty() { s.sections.push(section(Shop::Often, "often", "Often on a list", Set::Bare, vec![Part::Buttons { buttons: left }])); }
+            s.sections.push(section(Shop::Bring, "bring", "Or bring something along", Set::Lines, vec![Line { id: "paste".into(), icon: Some(Icon::ClipboardList), title: "Paste a list".into(), act: Some(act("paste")), ..Line::default() }.into(), Line { id: "import".into(), icon: Some(Icon::Link2), title: "Import a recipe".into(), act: Some(act("import")), ..Line::default() }.into()])); }
+        if self.list.is_empty() && known && !new { s.sections.push(bare(Shop::Empty, "none", vec![blank(Icon::ShoppingCart, "Nothing to buy.")])); }
+        if !got.is_empty() { s.sections.push(section(Shop::Trolley, "trolley", "In the trolley", Set::Lines, got.iter().map(|e| self.entry(e).into()).collect())); s.foot = foot([done(got.len(), self.list.len())]); }
         s
     }
     /// Away from home: a list of its own. That it is on stands at the top, with one tap to end it.
     fn away_page(&self, s: &mut Screen, stay: &Stay) {
         let ask = stay.ask(self.now, self.offset); let home = button("I'm home", act("imHome"));
-        s.sections.push(card("away", if ask { "Are you home again?" } else { "Away from home" }, if ask { vec![quiet("Until you say so, this list stays apart from the one at home."), Part::Buttons { buttons: vec![home.strong(), button("Still away", act("stillAway"))] }] }
+        s.sections.push(card(Shop::Away, "away", if ask { "Are you home again?" } else { "Away from home" }, if ask { vec![quiet("Until you say so, this list stays apart from the one at home."), Part::Buttons { buttons: vec![home.strong(), button("Still away", act("stillAway"))] }] }
             else { vec![quiet(match stay.until { Some(u) => format!("Until {}. This list is only on this phone, and home does not notice it.", self.date(u)), None => "This list is only on this phone, and home does not notice it.".into() }), home.icon(Icon::House).part()] }));
         let line = |t: &Thing| -> Part { let title = title_case(&t.name); Line { id: format!("away {}", t.id), value: t.qty.map(|q| format_stock(q, t.unit.as_deref())).unwrap_or_default(), ticked: Some(t.got.is_some()), dim: t.got.is_some(), act: Some(act("awayGot").of(t.id)), keys: vec![key(Icon::X, format!("Take off {title}"), act("awayOff").of(t.id))], title, ..Line::default() }.into() };
         let (got, open): (Vec<&Thing>, Vec<&Thing>) = stay.things.iter().partition(|t| t.got.is_some());
-        for a in walk::areas(&walk::plan(&[], &[]).order) { let mine: Vec<Part> = open.iter().filter(|t| walk::area(&t.category) == a).map(|t| line(t)).collect(); if !mine.is_empty() { s.sections.push(section(format!("away {a}"), a, Set::Lines, mine)); } }
-        if stay.things.is_empty() { s.sections.push(bare("none", vec![blank(Icon::ShoppingCart, "Type what you need where you are.")])); }
-        if !got.is_empty() { s.sections.push(section("away got", "Bought here", Set::Lines, got.into_iter().map(line).collect())); }
+        for a in walk::areas(&walk::plan(&[], &[]).order) { let mine: Vec<Part> = open.iter().filter(|t| walk::area(&t.category) == a).map(|t| line(t)).collect(); if !mine.is_empty() { s.sections.push(section(Shop::AwayList, format!("away {a}"), a, Set::Lines, mine)); } }
+        if stay.things.is_empty() { s.sections.push(bare(Shop::Empty, "none", vec![blank(Icon::ShoppingCart, "Type what you need where you are.")])); }
+        if !got.is_empty() { s.sections.push(section(Shop::AwayBought, "away got", "Bought here", Set::Lines, got.into_iter().map(line).collect())); }
     }
     /// The shop, drawn from its order: nobody has to build it. What is still to get stands higher.
     fn shop_plan(&self, s: &mut Screen, open: &[&Entry]) {
@@ -113,10 +120,10 @@ impl Core {
         let path = spots.iter().map(|p| (if p.x == 0.0 { p.w + 0.35 } else { p.x - 0.35 }, p.y + p.d / 2.0)).collect(); // up the middle, from shelf to shelf
          const COLOURS: &[&str] = &["#5f9a55", "#b0605a", "#6d8fc0", "#b98a4c", "#9a7a55", "#b0709a", "#5aa3b8", "#7d6bb8", "#6f8f8a", "#8a8a96"];
         let boxes = map::back_to_front(&spots).into_iter().map(|i| { let (p, a, n) = (&spots[i], parts[i], to_get(parts[i])); let c = COLOURS[GROUP_SECTIONS.iter().position(|s| s.0 == a).unwrap_or(0) % COLOURS.len()]; Solid { x: p.x, y: p.y, z: 0.0, w: p.w, d: p.d, h: if n > 0 { 1.5 } else { 0.5 }, colour: c.into(), tag: (i + 1).to_string(), label: a.into(), note: if n > 0 { format!("{n} to get") } else { String::new() }, on: a == at, faint: false, act: Some(act("part").of(a)) } }).collect();
-        s.sections.push(bare("map", vec![Part::Map { boxes, path, label: "The shop, in the order you walk it".into(), front: true }]));
-        if self.trading { s.sections.push(bare("trade", vec![quiet(format!("Tap what {at} trades places with.")), button("Leave it", act("noTrade")).part()])); return; }
+        s.sections.push(bare(Shop::Map, "map", vec![Part::Map { boxes, path, label: "The shop, in the order you walk it".into(), front: true }]));
+        if self.trading { s.sections.push(bare(Shop::Trade, "trade", vec![quiet(format!("Tap what {at} trades places with.")), button("Leave it", act("noTrade")).part()])); return; }
         let mine: Vec<Part> = open.iter().filter(|e| walk::area(&e.category) == at).map(|e| self.entry(e).into()).collect();
-        s.sections.push(if mine.is_empty() { section("part", at.as_str(), Set::Bare, vec![quiet("Nothing to get here.")]) } else { section("part", at.as_str(), Set::Lines, mine) }); s.sections.push(bare("wrong place", vec![button("Wrong place?", act("trade")).icon(Icon::ArrowUpDown).part()]));
+        s.sections.push(if mine.is_empty() { section(Shop::Part, "part", at.as_str(), Set::Bare, vec![quiet("Nothing to get here.")]) } else { section(Shop::Part, "part", at.as_str(), Set::Lines, mine) }); s.sections.push(bare(Shop::WrongPlace, "wrong place", vec![button("Wrong place?", act("trade")).icon(Icon::ArrowUpDown).part()]));
     }
     fn entry(&self, e: &Entry) -> Line {
         let title = title_case(&e.name); let on = self.in_trolley(e.id); let from = e.recipe_id.and_then(|r| self.recipes.iter().find(|x| x.id == r)).map(|r| r.title.clone());
@@ -133,21 +140,21 @@ impl Core {
 
     // ---------- the kitchen ----------
     fn kitchen(&self) -> Screen {
-        let typed = self.typed(); let mut s = Screen { title: "Kitchen".into(), find: self.find_box("Do I have…"), sections: self.state(Topic::Kitchen), ..Screen::default() };
+        let typed = self.typed(); let mut s = Screen { title: "Kitchen".into(), find: self.find_box("Do I have…"), sections: self.state(Topic::Kitchen, Kitchen::Trouble, Kitchen::Busy), ..Screen::default() };
         let all: Vec<(&Item, Status)> = if typed.is_empty() { self.items.iter().collect() } else { search_items(&self.items, typed, 200) }.into_iter().map(|i| (i, self.status(i))).collect();
-        if self.stay().is_some_and(|s| s.empty) && typed.is_empty() { s.sections.push(bare("still", vec![quiet("Nobody is home, so nothing is being used up: these stand still until you are back.")])); }
+        if self.stay().is_some_and(|s| s.empty) && typed.is_empty() { s.sections.push(bare(Kitchen::Still, "still", vec![quiet("Nobody is home, so nothing is being used up: these stand still until you are back.")])); }
         if self.layout.blocks.iter().any(|b| b.place().is_some()) && typed.is_empty() {
-            s.by_title = vec![key(Icon::Box, "My kitchen in 3D", act("kitchenMap")).lit(self.kitchen_map)];
-            if self.kitchen_map { s.by_title.insert(0, key(Icon::RotateCw, "Turn it", act("turnKitchen"))); self.kitchen_plan(&mut s, &all); return s; }
+            s.by_title = vec![key(Icon::Box, "My kitchen in 3D", act("kitchenMap")).lit(self.kitchen_map).named(Kitchen::ShowMap)];
+            if self.kitchen_map { s.by_title.insert(0, key(Icon::RotateCw, "Turn it", act("turnKitchen")).named(Kitchen::TurnMap)); self.kitchen_plan(&mut s, &all); return s; }
         }
         // what was never bought is only told when it is asked for
         let mut any = false;
         for (state, title) in [(State::Low, "Running low"), (State::Out, "Out"), (State::Have, "Got it"), (State::Unsure, "Not sure any more"), (State::Never, "Not bought yet")] {
             if state == State::Never && typed.is_empty() { continue; } let mut mine: Vec<&(&Item, Status)> = all.iter().filter(|x| x.1.state == state).collect(); if mine.is_empty() { continue; } any = true;
             mine.sort_by(|a, b| sort_names(&a.0.name, &b.0.name));
-            s.sections.push(section(title, title, Set::Lines, mine.into_iter().map(|(i, st)| self.thing(i, st)).collect()));
+            s.sections.push(section(Kitchen::Things, title, title, Set::Lines, mine.into_iter().map(|(i, st)| self.thing(i, st)).collect()));
         }
-        if !any && self.known.contains(&Topic::Items) { s.sections.push(bare("none", vec![blank(Icon::Refrigerator, if typed.is_empty() { "It fills itself: what you tick off while shopping shows up here." } else { "Nothing by that name." })])); }
+        if !any && self.known.contains(&Topic::Items) { s.sections.push(bare(Kitchen::Empty, "none", vec![blank(Icon::Refrigerator, if typed.is_empty() { "It fills itself: what you tick off while shopping shows up here." } else { "Nothing by that name." })])); }
         s
     }
     fn thing(&self, i: &Item, st: &Status) -> Part { Line { id: format!("item {}", i.id), title: i.title(), note: if i.counted { String::new() } else { because(st) }, mark: mark(st.state), guess: st.guess, icon: i.essential.then_some(Icon::Pin), value: if self.listed(i.id) { "on the list".into() } else { self.held(i) }, act: Some(act("thing").of(i.id)), ..Line::default() }.into() }
@@ -159,23 +166,23 @@ impl Core {
         let solids: Vec<map::Solid> = blocks.iter().map(|b| map::solid(b, self.turn, 24.0)).collect(); let mut told: Vec<String> = vec![];
         let boxes = map::back_to_front(&solids).into_iter().map(|i| { let (b, p) = (&blocks[i], &solids[i]); let name = b.place().filter(|n| { let new = !told.iter().any(|t| same(t, n)); if new { told.push((*n).into()); } new }); let mine = name.map(&inside).unwrap_or_default(); let low = mine.iter().filter(|x| x.1.state != State::Have).count();
             Solid { x: p.x, y: p.y, z: p.z, w: p.w, d: p.d, h: p.h, colour: b.color.clone(), tag: String::new(), label: name.unwrap_or("").into(), note: if low > 0 { format!("{low} low or out") } else if mine.is_empty() { String::new() } else { mine.len().to_string() }, on: b.place().is_some_and(|n| same(n, &at)), faint: b.wall(), act: b.place().map(|n| act("place").of(n)) } }).collect();
-        s.sections.push(bare("map", vec![Part::Map { boxes, path: vec![], label: "Your kitchen".into(), front: false }]));
-        let mine: Vec<Part> = inside(&at).into_iter().map(|(i, st)| self.thing(i, st)).collect(); s.sections.push(if mine.is_empty() { section("place", at.as_str(), Set::Bare, vec![quiet("Nothing is kept here yet. Open something in the kitchen and choose where it is kept.")]) } else { section("place", at.as_str(), Set::Lines, mine) });
+        s.sections.push(bare(Kitchen::Map, "map", vec![Part::Map { boxes, path: vec![], label: "Your kitchen".into(), front: false }]));
+        let mine: Vec<Part> = inside(&at).into_iter().map(|(i, st)| self.thing(i, st)).collect(); s.sections.push(if mine.is_empty() { section(Kitchen::Place, "place", at.as_str(), Set::Bare, vec![quiet("Nothing is kept here yet. Open something in the kitchen and choose where it is kept.")]) } else { section(Kitchen::Place, "place", at.as_str(), Set::Lines, mine) });
         let mut loose: Vec<&(&Item, Status)> = all.iter().filter(known).filter(|x| !x.0.place.as_deref().is_some_and(|q| places.iter().any(|p| same(p, q)))).collect(); loose.sort_by(|a, b| sort_names(&a.0.name, &b.0.name));
-        if !loose.is_empty() { s.sections.push(section("loose", "Not in a place yet", Set::Lines, loose.into_iter().map(|(i, st)| self.thing(i, st)).collect())); }
+        if !loose.is_empty() { s.sections.push(section(Kitchen::NoPlace, "loose", "Not in a place yet", Set::Lines, loose.into_iter().map(|(i, st)| self.thing(i, st)).collect())); }
     }
-    fn outdated(&self) -> Screen { Screen { title: "Update first".into(), tools: vec![], sections: vec![bare("why", vec![text(Tone::Plain, OLD)]), how_to_update()], ..Screen::default() } }
+    fn outdated(&self) -> Screen { Screen { title: "Update first".into(), tools: vec![], sections: vec![bare(Outdated::Why, "why", vec![text(Tone::Plain, OLD)]), how_to_update()], ..Screen::default() } }
 
     // ---------- recipes ----------
     fn recipes_page(&self) -> Screen {
         let typed = self.typed().to_lowercase(); let words: Vec<&str> = typed.split_whitespace().collect();
-        let mut s = Screen { title: "Cook".into(), find: self.find_box("Search, or an ingredient"), tools: vec![menu_key(Icon::Plus, "Add a recipe", vec![pic(Icon::Link2, "Import from a link or text", act("import")), pic(Icon::Pencil, "Write one", act("write"))])], sections: self.state(Topic::Recipes), ..Screen::default() };
-        if !self.groups.is_empty() { s.sections.push(bare("groups", vec![Part::Choices { options: self.groups.iter().map(|g| Choice { id: g.id.to_string(), label: format!("{} {}", g.name, g.count), group: String::new() }).collect(), on: self.group.iter().map(i64::to_string).collect(), many: false, beside: None, act: act("group"), set: Spread::Chips }])); }
+        let mut s = Screen { title: "Cook".into(), find: self.find_box("Search, or an ingredient"), tools: vec![menu_key(Icon::Plus, "Add a recipe", vec![pic(Icon::Link2, "Import from a link or text", act("import")), pic(Icon::Pencil, "Write one", act("write"))]).named(Cook::Add)], sections: self.state(Topic::Recipes, Cook::Trouble, Cook::Busy), ..Screen::default() };
+        if !self.groups.is_empty() { s.sections.push(bare(Cook::Groups, "groups", vec![Part::Choices { options: self.groups.iter().map(|g| Choice { id: g.id.to_string(), label: format!("{} {}", g.name, g.count), group: String::new() }).collect(), on: self.group.iter().map(i64::to_string).collect(), many: false, beside: None, act: act("group"), set: Spread::Chips }])); }
         // what the phone knows is shown at once: titles and tags of all, ingredients of those opened here; the server knows the rest
         let hit = |r: &Summary| (!typed.is_empty() && self.found.0 == self.typed() && self.found.1.contains(&r.id)) || words.iter().all(|w| r.title.to_lowercase().contains(w) || r.tags.iter().any(|t| t.contains(w)) || self.recipe(r.id).is_some_and(|o| o.description.to_lowercase().contains(w) || o.ingredients.iter().any(|i| i.name.to_lowercase().contains(w))));
         let mut some: Vec<&Summary> = self.recipes.iter().filter(|r| self.group.is_none_or(|g| r.group_ids.contains(&g)) && hit(r)).collect(); some.sort_by_key(|r| self.missing(r)); let some: Vec<Part> = some.into_iter().map(|r| self.tile(r)).collect(); // what can be cooked now comes first
-        if !some.is_empty() { s.sections.push(section("recipes", "", Set::Grid, some)); }
-        else if self.known.contains(&Topic::Recipes) { s.sections.push(bare("none", vec![blank(Icon::BookOpen, if self.recipes.is_empty() { "No recipes yet. Import one from a website, or write it yourself." } else { "Nothing matches that." })])); }
+        if !some.is_empty() { s.sections.push(section(Cook::Recipes, "recipes", "", Set::Grid, some)); }
+        else if self.known.contains(&Topic::Recipes) { s.sections.push(bare(Cook::Empty, "none", vec![blank(Icon::BookOpen, if self.recipes.is_empty() { "No recipes yet. Import one from a website, or write it yourself." } else { "Nothing matches that." })])); }
         s
     }
     fn picture(&self, u: &Option<String>) -> String { match u.as_deref() { Some(u) if u.starts_with("/images/") => format!("{}{u}", self.server.as_ref().map_or("", |s| &s.url)), u => u.unwrap_or("").into() } }
@@ -186,11 +193,11 @@ impl Core {
         Tile { id: format!("recipe {}", r.id), title: r.title.clone(), note: note.join(" · "), picture: photo(self.picture(&r.image_url)), act: Some(act("recipe").of(r.id)), menu: vec![pic(Icon::FolderPlus, "Groups", act("groups").of(r.id)), pic(Icon::Trash2, "Delete", delete_recipe(r.id, &r.title)).bad()] }.into()
     }
     /// "4 servings", or "1½× batch" for a recipe that does not say how many it serves.
-    fn servings_of(&self, r: &Recipe) -> Amount {
+    fn servings_of(&self, r: &Dish) -> Amount {
         let known = r.servings.is_some_and(|s| s > 0.0); let n = r.servings.filter(|s| *s > 0.0).unwrap_or(1.0) * self.factor(r); let step = if known { 1.0 } else { 0.5 };
         Amount { unit: if !known { "× batch".into() } else if n == 1.0 { "serving".into() } else { "servings".into() }, ..amount(n, None, step, "servings", "servings", r.id, step) }
     }
-    fn ingredients(&self, r: &Recipe) -> Vec<Part> {
+    fn ingredients(&self, r: &Dish) -> Vec<Part> {
         let (f, mut out, mut head) = (self.factor(r), vec![], &None);
         for (n, i) in r.ingredients.iter().enumerate() {
             if i.section != *head { head = &i.section; if let Some(h) = head { out.push(text(Tone::Title, h)); } }
@@ -200,7 +207,7 @@ impl Core {
         out
     }
     /// A step: its ingredients stand out, and each time in it starts a timer.
-    fn spans(&self, r: &Recipe, step: &str) -> Vec<Span> {
+    fn spans(&self, r: &Dish, step: &str) -> Vec<Span> {
         let names: Vec<&str> = r.ingredients.iter().map(|i| i.name.as_str()).collect(); let mut out = vec![];
         for s in highlight_step(step, &names, !self.settings.show_quantities || !self.settings.step_quantities, self.factor(r)) {
             if s.bold { out.push(Span { text: s.text, bold: true, act: None }); continue; }
@@ -211,7 +218,7 @@ impl Core {
         out
     }
     fn recipe_page(&self, id: i64) -> Screen {
-        let Some(r) = self.recipe(id) else { let t = self.recipes.iter().find(|r| r.id == id); return Screen { title: t.map(|t| t.title.clone()).unwrap_or_default(), sections: match &self.trouble { Some(w) => vec![bare("trouble", vec![text(Tone::Warn, w)])], None => vec![bare("busy", vec![Part::Busy { text: "Loading…".into() }])] }, ..Screen::default() } };
+        let Some(r) = self.recipe(id) else { let t = self.recipes.iter().find(|r| r.id == id); return Screen { title: t.map(|t| t.title.clone()).unwrap_or_default(), sections: match &self.trouble { Some(w) => vec![bare(Recipe::Trouble, "trouble", vec![text(Tone::Warn, w)])], None => vec![bare(Recipe::Busy, "busy", vec![Part::Busy { text: "Loading…".into() }])] }, ..Screen::default() } };
         let f = self.factor(r); let s = &self.settings; let mut menu = vec![pic(Icon::ChefHat, "I cooked this", act("cooked").of(id)), pic(Icon::Pencil, "Edit", act("write").of(id)), pic(Icon::FolderPlus, "Groups", act("groups").of(id))];
         if let Some(u) = &r.source_url { menu.push(pic(Icon::ExternalLink, format!("Open {}", r.source_name.as_deref().unwrap_or("the source")), act("open").of(u.as_str()))); }
         menu.push(choice("Amounts in the steps", s.step_quantities, act("set").of("steps")).apart()); menu.push(pic(Icon::Trash2, "Delete", delete_recipe(id, &r.title)).bad().apart());
@@ -229,16 +236,16 @@ impl Core {
             ings.extend(self.ingredients(r));
         } else { ings.push(quiet("No ingredients.")); }
         let steps: Vec<Part> = if r.steps.is_empty() { vec![quiet("No method written down.")] } else { r.steps.iter().enumerate().map(|(n, x)| Part::Step { number: n + 1, spans: self.spans(r, x), done: false, now: false, act: None }).collect() };
-        let mut sections = vec![bare("top", top), card("ingredients", "Ingredients", ings), card("method", "Method", steps)]; if !r.notes.is_empty() { sections.push(card("notes", "Notes", vec![text(Tone::Plain, &r.notes)])); }
+        let mut sections = vec![bare(Recipe::About, "top", top), card(Recipe::Ingredients, "ingredients", "Ingredients", ings), card(Recipe::Method, "method", "Method", steps)]; if !r.notes.is_empty() { sections.push(card(Recipe::Notes, "notes", "Notes", vec![text(Tone::Plain, &r.notes)])); }
         // its title stands large on the page itself
-        Screen { sections, tools: vec![menu_key(Icon::Ellipsis, "More", menu)],
+        Screen { sections, tools: vec![menu_key(Icon::Ellipsis, "More", menu).named(Recipe::More)],
             foot: foot([button("Add to list", act("toList").of(id)).strong().when(!r.ingredients.is_empty()), button("Cook it", act("cook").of(id)).when(!r.steps.is_empty() || !r.ingredients.is_empty())]), ..Screen::default() }
     }
     /// The recipe for somebody at the stove: large, one step at a time, and the screen stays on.
     fn cooking(&self, id: i64) -> Screen {
         let Some(r) = self.recipe(id) else { return Screen::default() }; let c = &self.cook; let last = r.steps.len().saturating_sub(1); let mut sections = vec![];
-        if !r.ingredients.is_empty() { let mut p = vec![]; if self.settings.show_quantities { p.push(number("Making", "", self.servings_of(r))); } p.extend(self.ingredients(r)); sections.push(card("ingredients", "Ingredients", p)); }
-        sections.extend(r.steps.iter().enumerate().map(|(n, x)| section(format!("step {n}"), "", Set::Bare, vec![Part::Step { number: n + 1, spans: self.spans(r, x), done: c.done.contains(&n), now: n == c.at, act: Some(act("step").of(n)) }])));
+        if !r.ingredients.is_empty() { let mut p = vec![]; if self.settings.show_quantities { p.push(number("Making", "", self.servings_of(r))); } p.extend(self.ingredients(r)); sections.push(card(Cooking::Ingredients, "ingredients", "Ingredients", p)); }
+        sections.extend(r.steps.iter().enumerate().map(|(n, x)| section(Cooking::Steps, format!("step {n}"), "", Set::Bare, vec![Part::Step { number: n + 1, spans: self.spans(r, x), done: c.done.contains(&n), now: n == c.at, act: Some(act("step").of(n)) }])));
         Screen { title: r.title.clone(), full: true, sections, look: if c.at > 0 { format!("step {}", c.at) } else { String::new() },
             foot: vec![button("Back", act("turn").of(-1)).when(c.at > 0).part(), quiet(format!("Step {} of {}", c.at + 1, last + 1)), if c.at < last { button("Next", act("turn").of(1)).strong() } else { button("Done", act("cooked").of(id)).strong() }.part()], ..Screen::default() }
     }
@@ -246,23 +253,23 @@ impl Core {
     // ---------- writing and importing ----------
     fn form_page(&self, title: &str) -> Screen {
         let mut s = Screen { title: title.into(), ..Screen::default() }; let busy = !self.busy.is_empty();
-        if !self.wrong.is_empty() { s.sections.push(bare("wrong", vec![text(Tone::Bad, &self.wrong)])); }
-        if busy { s.sections.push(bare("busy", vec![Part::Busy { text: self.busy.clone() }])); }
+        if !self.wrong.is_empty() { s.sections.push(bare(Write::Wrong, "wrong", vec![text(Tone::Bad, &self.wrong)])); }
+        if busy { s.sections.push(bare(Write::Busy, "busy", vec![Part::Busy { text: self.busy.clone() }])); }
         let Some(d) = &self.draft else {
-            s.sections.push(card("from", "", vec![field("url", "Link to a recipe", "", Typing::Address), quiet("Most recipe websites, Osta share links and Instagram posts. You can check and change everything before it is saved.")]));
-            s.sections.push(card("paste", "Or paste the text", vec![area("caption", "Caption or recipe", "", 5), area("comment", "Comment with the recipe, if there is one", "", 2)])); s.foot = foot([button("Read it", act("fetch")).strong().when(!busy)]); return s;
+            s.sections.push(card(Write::From, "from", "", vec![field("url", "Link to a recipe", "", Typing::Address), quiet("Most recipe websites, Osta share links and Instagram posts. You can check and change everything before it is saved.")]));
+            s.sections.push(card(Write::Paste, "paste", "Or paste the text", vec![area("caption", "Caption or recipe", "", 5), area("comment", "Comment with the recipe, if there is one", "", 2)])); s.foot = foot([button("Read it", act("fetch")).strong().when(!busy)]); return s;
         };
         let r = &d.recipe; let num = |n: Option<f64>| n.map(|n| n.to_string()).unwrap_or_default();
-        for w in &d.warnings { s.sections.push(bare("warning", vec![text(Tone::Warn, w)])); }
-        if let Some(a) = &d.alternative { s.sections.push(bare("instead", vec![button(format!("Import from {} instead", a.label), act("fetch").of(a.url.as_str())).when(!busy).part()])); }
+        for w in &d.warnings { s.sections.push(bare(Write::Warnings, "warning", vec![text(Tone::Warn, w)])); }
+        if let Some(a) = &d.alternative { s.sections.push(bare(Write::Instead, "instead", vec![button(format!("Import from {} instead", a.label), act("fetch").of(a.url.as_str())).when(!busy).part()])); }
         let mut top = vec![]; if d.picture.is_some() { top.push(Part::Picture(photo(self.picture(&d.picture)))); }
         top.push(Part::Buttons { buttons: [Some(button(if d.picture.is_some() { "Another photo" } else { "Add a photo" }, act("photo")).icon(Icon::Camera).when(!busy)), d.picture.is_some().then(|| button("No photo", act("noPhoto")))].into_iter().flatten().collect() });
         top.extend([field("title", "Title", &r.title, Typing::Title), area("description", "Description", &r.description, 2), field("servings", "Servings", num(r.servings), Typing::Number), field("prep", "Preparation, in minutes", num(r.prep_minutes), Typing::Number), field("cook", "Cooking, in minutes", num(r.cook_minutes), Typing::Number)]);
-        s.sections.push(card("top", "", top));
-        s.sections.push(card("ingredients", "Ingredients", vec![area("ingredients", "One on each line", ingredients_to_block(&r.ingredients), 8), quiet("A line that starts with # is a heading.")]));
-        s.sections.push(card("steps", "Method", vec![area("steps", "One step on each line", r.steps.join("\n"), 8)]));
-        s.sections.push(card("rest", "", vec![area("notes", "Notes", &r.notes, 2), field("tags", "Tags, with commas between them", r.tags.join(", "), Typing::Words), field("sourceName", "Where it is from", r.source_name.clone().unwrap_or_default(), Typing::Title), field("sourceUrl", "Its address", r.source_url.clone().unwrap_or_default(), Typing::Address)]));
-        if !r.ingredients.is_empty() { s.sections.push(card("links", "What it is in your pantry", self.linking(d))); }
+        s.sections.push(card(Write::About, "top", "", top));
+        s.sections.push(card(Write::Ingredients, "ingredients", "Ingredients", vec![area("ingredients", "One on each line", ingredients_to_block(&r.ingredients), 8), quiet("A line that starts with # is a heading.")]));
+        s.sections.push(card(Write::Method, "steps", "Method", vec![area("steps", "One step on each line", r.steps.join("\n"), 8)]));
+        s.sections.push(card(Write::Rest, "rest", "", vec![area("notes", "Notes", &r.notes, 2), field("tags", "Tags, with commas between them", r.tags.join(", "), Typing::Words), field("sourceName", "Where it is from", r.source_name.clone().unwrap_or_default(), Typing::Title), field("sourceUrl", "Its address", r.source_url.clone().unwrap_or_default(), Typing::Address)]));
+        if !r.ingredients.is_empty() { s.sections.push(card(Write::Links, "links", "What it is in your pantry", self.linking(d))); }
         s.foot = foot([button(if r.id > 0 { "Save changes" } else { "Save recipe" }, act("saveRecipe")).strong().when(!busy)]); s
     }
     /// One menu for each line; the ones that only resemble something come first.
@@ -353,29 +360,29 @@ impl Core {
         let mut s = Screen { title: "Settings".into(), places: Some(Places { all: options(PAGES.iter().copied()), at: at.into(), go: act("page") }), ..Screen::default() };
         s.sections = match at {
             "items" => { s.find = self.find_box("Search items"); let q = self.typed(); let mut some: Vec<&Item> = if q.is_empty() { self.items.iter().collect() } else { search_items(&self.items, q, 60) }; if q.is_empty() { some.sort_by(|a, b| sort_names(&a.name, &b.name)); }
-                if some.is_empty() { vec![bare("none", vec![blank(Icon::Package, if self.items.is_empty() { "No items yet. Add some in the pantry or the shopping list." } else { "Nothing matches that." })])] } else { vec![section("items", "", Set::Lines, some.into_iter().map(|i| Line { id: format!("item {}", i.id), title: i.title(), note: i.category.clone(), value: self.held(i), act: Some(act("itemAll").of(i.id)), ..Line::default() }.into()).collect())] } }
+                if some.is_empty() { vec![bare(Settings::Empty, "none", vec![blank(Icon::Package, if self.items.is_empty() { "No items yet. Add some in the pantry or the shopping list." } else { "Nothing matches that." })])] } else { vec![section(Settings::Items, "items", "", Set::Lines, some.into_iter().map(|i| Line { id: format!("item {}", i.id), title: i.title(), note: i.category.clone(), value: self.held(i), act: Some(act("itemAll").of(i.id)), ..Line::default() }.into()).collect())] } }
             "duplicates" => self.duplicates(),
-            "stores" => { let mut v = vec![]; if !self.shops.is_empty() { v.push(section("stores", "", Set::Lines, self.shops.iter().map(|s| Line { id: format!("shop {}", s.id), icon: Some(Icon::Store), title: s.name.clone(), act: Some(act("shop").of(s.id)), ..Line::default() }.into()).collect())); }
-                v.push(card(&format!("new store {}", self.drafts), "Add a store", vec![quiet("The list learns the order of each store from the order you tick things off."), field("shop", "Name", "", Typing::Title), button("Add it", act("newShop")).part()])); v }
+            "stores" => { let mut v = vec![]; if !self.shops.is_empty() { v.push(section(Settings::Stores, "stores", "", Set::Lines, self.shops.iter().map(|s| Line { id: format!("shop {}", s.id), icon: Some(Icon::Store), title: s.name.clone(), act: Some(act("shop").of(s.id)), ..Line::default() }.into()).collect())); }
+                v.push(card(Settings::NewStore, &format!("new store {}", self.drafts), "Add a store", vec![quiet("The list learns the order of each store from the order you tick things off."), field("shop", "Name", "", Typing::Title), button("Add it", act("newShop")).part()])); v }
             "server" => self.server_page(),
-            _ => vec![card("look", "Appearance", vec![Part::Appearance { act: "look".into(), search: "Find or add".into(), add: "Add".into(), title: "Shop".into(), lines: [("Chicken Thighs", "600 g"), ("Bananas", ""), ("Milk", "2 l")].map(|(a, b)| (a.into(), b.into())).to_vec(), menu: ["Got it", "Running low", "Out"].map(Into::into).to_vec() }]),
-                card("lists", "Cooking", vec![switch("Sound when a timer is done", "", self.settings.timer_sound, "sound")])],
+            _ => vec![card(Settings::Look, "look", "Appearance", vec![Part::Appearance { act: "look".into(), search: "Find or add".into(), add: "Add".into(), title: "Shop".into(), lines: [("Chicken Thighs", "600 g"), ("Bananas", ""), ("Milk", "2 l")].map(|(a, b)| (a.into(), b.into())).to_vec(), menu: ["Got it", "Running low", "Out"].map(Into::into).to_vec() }]),
+                card(Settings::Timers, "lists", "Cooking", vec![switch("Sound when a timer is done", "", self.settings.timer_sound, "sound")])],
         }; s
     }
     fn duplicates(&self) -> Vec<Section> {
-        if self.pairs.is_empty() { return vec![bare("none", vec![if self.known.contains(&Topic::Pairs) { blank(Icon::Check, "No likely duplicates. New ones show up here as items are added.") } else { Part::Busy { text: "Looking…".into() } }])]; }
-        std::iter::once(bare("about", vec![quiet("Items that could be the same thing. Nothing is merged unless you say so.")])).chain(self.pairs.iter().map(|p| {
+        if self.pairs.is_empty() { return vec![bare(Settings::Empty, "none", vec![if self.known.contains(&Topic::Pairs) { blank(Icon::Check, "No likely duplicates. New ones show up here as items are added.") } else { Part::Busy { text: "Looking…".into() } }])]; }
+        std::iter::once(bare(Settings::Duplicates, "about", vec![quiet("Items that could be the same thing. Nothing is merged unless you say so.")])).chain(self.pairs.iter().map(|p| {
             let keep = |a: &Item, b: &Item| button(format!("Keep {}", a.title()), act("merge").of(json!([b.id, a.id])).sure(format!("Merge {} into {}?", b.title(), a.title()), "The stock is added together, and the list and recipes follow. The other name stays as another way to write it.", "Merge"));
-            card(&format!("pair {} {}", p.a.id, p.b.id), if p.reason == "spelling" { "Almost the same spelling" } else { "One name is part of the other" }, vec![Line { id: "a".into(), title: p.a.title(), value: held(&p.a), ..Line::default() }.into(), Line { id: "b".into(), title: p.b.title(), value: held(&p.b), ..Line::default() }.into(), Part::Buttons { buttons: vec![keep(&p.a, &p.b), keep(&p.b, &p.a), button("Different things", act("different").of(json!([p.a.id, p.b.id])))] }])
+            card(Settings::Duplicates, &format!("pair {} {}", p.a.id, p.b.id), if p.reason == "spelling" { "Almost the same spelling" } else { "One name is part of the other" }, vec![Line { id: "a".into(), title: p.a.title(), value: held(&p.a), ..Line::default() }.into(), Line { id: "b".into(), title: p.b.title(), value: held(&p.b), ..Line::default() }.into(), Part::Buttons { buttons: vec![keep(&p.a, &p.b), keep(&p.b, &p.a), button("Different things", act("different").of(json!([p.a.id, p.b.id])))] }])
         })).collect()
     }
     fn server_page(&self) -> Vec<Section> {
         let Some(s) = &self.server else { return vec![] }; let mut v = vec![];
-        if let Some(w) = &self.trouble { v.push(bare("trouble", vec![text(Tone::Warn, w)])); }
-        v.push(card("server", "Connected", vec![Line { id: "server".into(), icon: Some(Icon::Link2), title: s.url.clone(), long: true, note: if s.access.is_some() { "with a Cloudflare Access service token".into() } else { String::new() }, ..Line::default() }.into(), field("me", "Your name here", &self.user, Typing::Title), Part::Buttons { buttons: vec![button("Save the name", act("rename")), button("Disconnect", act("disconnect").sure("Disconnect this phone?", "What is on the server stays there. To connect again you need a pairing code.", "Disconnect")).bad()] }]));
-        v.push(card("alerts", "Notifications", vec![switch("When someone else changes the list", "Works while Android keeps the app running in the background.", self.settings.notify, "notify")]));
+        if let Some(w) = &self.trouble { v.push(bare(Settings::Trouble, "trouble", vec![text(Tone::Warn, w)])); }
+        v.push(card(Settings::Server, "server", "Connected", vec![Line { id: "server".into(), icon: Some(Icon::Link2), title: s.url.clone(), long: true, note: if s.access.is_some() { "with a Cloudflare Access service token".into() } else { String::new() }, ..Line::default() }.into(), field("me", "Your name here", &self.user, Typing::Title), Part::Buttons { buttons: vec![button("Save the name", act("rename")), button("Disconnect", act("disconnect").sure("Disconnect this phone?", "What is on the server stays there. To connect again you need a pairing code.", "Disconnect")).bad()] }]));
+        v.push(card(Settings::Notifications, "alerts", "Notifications", vec![switch("When someone else changes the list", "Works while Android keeps the app running in the background.", self.settings.notify, "notify")]));
         let mut d: Vec<Part> = self.devices.iter().map(|d| Line { id: format!("device {}", d.id), icon: Some(Icon::Smartphone), title: if d.label.is_empty() { "Paired device".into() } else { d.label.clone() }, note: d.last_used.as_deref().and_then(|t| self.day(t)).map_or("Not used yet".into(), |t| format!("Last used {t}")), keys: vec![key(Icon::Trash2, format!("Remove {}", d.label), act("removeDevice").of(d.id).sure(format!("Remove {}?", d.label), "It can no longer use this pantry. If it is this phone, you have to pair again.", "Remove"))], ..Line::default() }.into()).collect();
-        d.push(button("Pair another device", act("pairing")).icon(Icon::Smartphone).part()); v.push(card("devices", "Paired devices", d)); v
+        d.push(button("Pair another device", act("pairing")).icon(Icon::Smartphone).part()); v.push(card(Settings::Devices, "devices", "Paired devices", d)); v
     }
     fn connecting(&self) -> Screen {
         let mut other: Vec<Part> = vec![quiet("For whoever set TurboPantry up. It is all in the code, so with a code none of this is needed.")]; if !self.wrong.is_empty() { other.push(text(Tone::Bad, &self.wrong)); }
@@ -393,4 +400,4 @@ fn switch(label: &str, note: &str, on: bool, what: &str) -> Part { Part::Switch 
 fn delete_item(i: &Item) -> Act { act("deleteItem").of(i.id).sure(format!("Delete “{}”?", i.title()), "Recipes keep their wording but lose the link.", "Delete") }
 fn delete_recipe(id: i64, title: &str) -> Act { act("deleteRecipe").of(id).sure(format!("Delete “{title}”?"), "This cannot be undone.", "Delete") }
 fn done(got: usize, all: usize) -> Button { button(format!("Done shopping · {got} of {all}"), act("finish")).strong() }
-fn how_to_update() -> Section { card("old", "Update your server", vec![text(Tone::Plain, "In TurboPantry in your browser: Settings > Server > Update server."), quiet("If that button is missing or fails, run this on the machine TurboPantry is on:"), text(Tone::Plain, UPDATE), button("Copy the command", act("copy").of(UPDATE)).icon(Icon::Copy).part()]) }
+fn how_to_update() -> Section { card(Outdated::How, "old", "Update your server", vec![text(Tone::Plain, "In TurboPantry in your browser: Settings > Server > Update server."), quiet("If that button is missing or fails, run this on the machine TurboPantry is on:"), text(Tone::Plain, UPDATE), button("Copy the command", act("copy").of(UPDATE)).icon(Icon::Copy).part()]) }

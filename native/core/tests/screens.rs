@@ -73,6 +73,26 @@ fn a_server_from_before() {
     call(&mut c, "answer", json!({ "id": health(&r), "status": 200, "body": "{\"name\":\"TurboPantry\"}" })); assert!(call(&mut c, "screen", json!({})).to_string().contains("Update your server"));
     let r = call(&mut c, "wake", json!({})); call(&mut c, "answer", json!({ "id": health(&r), "status": 200, "body": "{\"name\":\"TurboPantry\",\"features\":[\"kitchen\"]}" })); assert_eq!(call(&mut c, "screen", json!({}))["screen"]["title"], "Shop");
 }
+/// The user's rule: platforms may arrange a page differently, but every feature stands somewhere or is left out with a reason.
+#[test]
+fn every_feature_has_its_place() {
+    use pantry_core::pages::*;
+    assert_eq!(faults(PHONE), Vec::<String>::new()); assert_eq!(feature_faults(FEATURES, ALL), Vec::<String>::new());
+    let mut seen = BTreeSet::new(); let mut cores: Vec<Core> = ways().iter().map(|w| go(w)).collect();
+    for tab in ["shop", "kitchen"] { let mut new = Core::default(); let mut k = kept(); for x in ["items", "list", "kitchen", "recipes"] { k[x] = json!([]); } call(&mut new, "start", json!({ "kept": k })); act(&mut new, "tab", Value::Null, json!(tab)); cores.push(new); }
+    // what only an answer of the server brings: no connection, a server that is too old, two names for one thing, an import that is not sure
+    let requests = |r: &Value| -> Vec<(Value, String)> { r["deeds"].as_array().unwrap().iter().filter(|d| d["do"] == "request").map(|d| (d["id"].clone(), d["url"].as_str().unwrap().to_string())).collect() };
+    let settled = |c: &mut Core, r: Value, status: u64, body: &str| for (id, _) in requests(&r) { call(c, "answer", json!({ "id": id, "status": status, "body": body })); };
+    for way in ways().into_iter().chain([vec![("recipe", json!(8), Value::Null)]]) { cores.push(go(&way)); let mut c = Core::default(); let r = call(&mut c, "start", json!({ "now": 1_798_000_000_000u64, "offset": 780, "kept": kept() })); settled(&mut c, r, 0, ""); for (a, of, v) in &way { act(&mut c, a, of.clone(), v.clone()); } cores.push(c); }
+    let mut c = core(); let r = call(&mut c, "wake", json!({})); for (id, url) in requests(&r) { if url.ends_with("/health") { call(&mut c, "answer", json!({ "id": id, "status": 200, "body": "{\"name\":\"TurboPantry\"}" })); } } cores.push(c);
+    let mut c = core(); act(&mut c, "settings", Value::Null, Value::Null); let r = act(&mut c, "page", Value::Null, json!("duplicates")); settled(&mut c, r, 200, &json!([{ "a": item(1, "egg", "Eggs", 1.0, json!({})), "b": item(2, "eggs", "Eggs", 1.0, json!({})), "reason": "spelling" }]).to_string()); cores.push(c);
+    for (status, body) in [(0, "".to_string()), (200, json!({ "recipe": { "title": "Soup" }, "warnings": ["No amounts were found"], "alternative": { "label": "Example", "url": "https://example.org" } }).to_string()), (1, String::new())] {
+        let mut c = core(); act(&mut c, "import", Value::Null, Value::Null); let r = call(&mut c, "act", json!({ "act": "fetch", "fields": { "url": "https://x.org" } })); if status != 1 { settled(&mut c, r, status, &body); } cores.push(c);
+    }
+    let mut bare = Core::default(); call(&mut bare, "start", json!({ "kept": { "server": { "url": "https://x.org", "token": "t" } } })); for t in ["shop", "cook", "kitchen"] { act(&mut bare, "tab", Value::Null, json!(t)); let (p, w) = bare.page(); assert_eq!(unnamed(p, &w.screen), Vec::<String>::new()); seen.extend(w.screen.sections.iter().map(|x| (p, x.name))); }
+    for c in &cores { let (p, w) = c.page(); if p.is_empty() { continue; } assert_eq!(unnamed(p, &w.screen), Vec::<String>::new()); seen.extend(w.screen.sections.iter().map(|x| (p, x.name))); seen.extend(w.screen.by_title.iter().chain(&w.screen.tools).map(|x| (p, x.name))); }
+    let never: Vec<String> = ALL.iter().flat_map(|(p, names)| names.iter().map(move |n| (*p, *n))).filter(|x| !seen.contains(x)).map(|(p, n)| format!("{p}.{n}")).collect(); assert_eq!(never, Vec::<String>::new(), "a name that no page uses, or one that was not tried");
+}
 /// What a painter is told once, and what comes with each message, so that no platform has a rule of its own for it.
 #[test]
 fn a_painter_has_nothing_to_make_up() {
