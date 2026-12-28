@@ -124,7 +124,7 @@ impl Core {
     fn meant(&self, of: &str) -> Vec<&Item> { let w = parse_quick_add(&typed(of, &|n| self.known_as(n).is_some())).words; match self.known_as(&w) { Some(i) => vec![i], None => search_items(&self.items, &w, 4) } }
 
     fn voice_add(&mut self, of: &str) -> (bool, String) {
-        let known = |n: &str| self.known_as(n).is_some(); let mut lines = vec![]; let (mut new, mut there) = (vec![], vec![]);
+        let known = |n: &str| self.known_as(n).is_some(); let mut lines = vec![]; let (mut new, mut there, mut heard) = (vec![], vec![], vec![]);
         for piece in of.split(',').map(trim).filter(|p| !p.is_empty()) {
             // "milk and eggs" are two things when both are; "mac and cheese" is one
             let parts: Vec<&str> = piece.split(" and ").map(|p| trim(p.strip_prefix("and ").unwrap_or(p))).filter(|p| !p.is_empty()).collect(); let thing = |p: &&str| { let w = parse_quick_add(&typed(p, &known)).words; known(&w) || guess_category(&w) != "Other" };
@@ -133,12 +133,13 @@ impl Core {
                 let q = parse_quick_add(&typed(p, &known)); if q.words.is_empty() { continue; } let it = self.known_as(&q.words); let title = it.map_or_else(|| title_case(&q.words), Item::title);
                 let on = match self.stay() { Some(s) => s.things.iter().any(|t| t.got.is_none() && item_key(&t.name) == item_key(it.map_or(&q.words, |i| &i.name))), None => it.is_some_and(|i| self.listed(i.id)) };
                 if on && q.qty.is_none() { there.push(title); continue; }
-                new.push(title); lines.push(match it { Some(i) => json!({ "itemId": i.id, "qty": q.qty, "unit": q.unit.or_else(|| q.qty.and(i.unit.clone())) }), None => json!({ "name": q.words, "qty": q.qty, "unit": q.unit }) });
+                let unit = q.unit.clone().or_else(|| q.qty.and(it?.unit.clone())); heard.push(aloud(&title, q.qty, unit.as_deref())); // the amount is said back, to show that it was understood
+                new.push(title); lines.push(match it { Some(i) => json!({ "itemId": i.id, "qty": q.qty, "unit": unit }), None => json!({ "name": q.words, "qty": q.qty, "unit": q.unit }) });
             }
         }
         let list = self.which_list(); let already = if there.is_empty() { String::new() } else { format!("{} {} already on {list}.", names(&there), is(&there)) };
         if lines.is_empty() { return if there.is_empty() { (false, "What should I add?".into()) } else { (true, already) }; }
-        let said = format!("{} {} on", names(&new), is(&new)); self.add_lines(lines, None, format!("{said} the list")); (true, format!("{said} {list}. {already}"))
+        self.add_lines(lines, None, format!("{} {} on the list", names(&new), is(&new))); (true, format!("Added {} to {list}. {already}", names(&heard)))
     }
     fn voice_remove(&mut self, of: &str) -> (bool, String) {
         let w = parse_quick_add(&typed(of, &|n| self.known_as(n).is_some())).words; let list = self.which_list(); let key = item_key(&w);
@@ -188,5 +189,5 @@ impl Core {
         match t.len() { 0 => (false, format!("I found no recipe for {}.", trim(dish))), 1 => (true, format!("You have one: {}.", t[0])), n if n <= 3 => (true, format!("You have {n}: {}.", names(&t))), n => (true, format!("You have {n}. The first three: {}.", names(&t[..3]))) }
     }
 }
-/// "750 g Chicken", "Milk"
-fn aloud(name: &str, qty: Option<f64>, unit: Option<&str>) -> String { let t = title_case(name); match qty { Some(q) => format!("{} {t}", amounts::pretty_stock(q, unit)), None => t } }
+/// "750 g of Chicken", "6 Eggs", "Milk"
+fn aloud(name: &str, qty: Option<f64>, unit: Option<&str>) -> String { let t = title_case(name); match qty { Some(q) => format!("{}{} {t}", amounts::pretty_stock(q, unit), if unit.is_some() { " of" } else { "" }), None => t } }
