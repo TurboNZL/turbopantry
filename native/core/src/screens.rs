@@ -388,9 +388,9 @@ impl Core {
         let mut other: Vec<Part> = vec![quiet("For whoever set TurboPantry up. It is all in the code, so with a code none of this is needed.")]; if !self.wrong.is_empty() { other.push(text(Tone::Bad, &self.wrong)); }
         other.extend([field("address", "Server address", "", Typing::Address), field("token", "Access token", "", Typing::Secret), field("accessId", "Cloudflare Access client ID, if it has one", "", Typing::Code), field("accessSecret", "Cloudflare Access client secret", "", Typing::Secret), button("Sign in", act("signIn")).part()]);
         let step = if self.entering { Step::Done } else if self.shut.is_some() { Step::Failed } else if self.joining.is_some() { Step::Working } else { Step::Welcome }; let kitchen = || "Your kitchen".to_string(); let shut = self.shut.as_ref();
-        Screen { title: "TurboPantry".into(), join: Some(Join { step, app: "TurboPantry".into(), line: "Open TurboPantry on your computer and choose Pair a device.".into(), how: crate::app::HOW.map(Into::into).into(),
+        Screen { title: "TurboPantry".into(), join: Some(Join { step, app: "TurboPantry".into(), icons: vec![Icon::ChefHat, Icon::ShoppingCart, Icon::Refrigerator, Icon::BookOpen, Icon::Timer, Icon::Store, Icon::Package, Icon::ClipboardList], line: "Open TurboPantry on your computer and choose Pair a device.".into(), how: crate::app::HOW.map(Into::into).into(),
             found: if self.entering || self.met { kitchen() } else { String::new() }, why: shut.map(|s| s.why.clone()).unwrap_or_default(), fix: shut.map(|s| s.fix.into()).unwrap_or_default(), help: shut.map(|s| s.help.clone()), detail: shut.map(|s| s.detail.clone()).unwrap_or_default(),
-            other, scan: act("scan"), code: act("pair"), copy: act("copy"), back: act("stay"), opened: act("entered") }), ..Screen::default() }
+            other, scan: act("scan"), code: act("pair"), copy: act("copy"), back: act("stay"), opened: act("entered"), ..Join::default() }), ..Screen::default() }
     }
     /// "2026-12-25T04:00:00Z" is "25 Dec 2026" where the phone is.
     fn date(&self, t: f64) -> String { let (_, m, d) = civil(crate::away::day(t, self.offset)); format!("{d} {}", ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][m as usize - 1]) }

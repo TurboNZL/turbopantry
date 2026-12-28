@@ -54,7 +54,7 @@ fun App(m: Model) {
 @Composable
 private fun First(m: Model, s: JSONObject, j: JSONObject, tour: Tour, layers: Layers) {
     val behind = rememberLayerBackdrop(); val desk = remember { Desk { a, v, f -> m.use(a, v, f) } }; fun use(what: String, v: Any? = null) = j.act(what)?.let { m.use(it, v, desk.fields.toMap()) }
-    val how = j.optJSONArray("how").words(); val things = remember { m.things.mapNotNull { icon(it) }.map { Thing(it) } }
+    val how = j.optJSONArray("how").words(); val round = j.optJSONArray("icons").words(); val things = remember(round) { round.mapNotNull { icon(it) }.map { Thing(it) } }
     val words = remember(how) { val w = m.words; ConnectWords(j.text("app"), w.welcome, j.text("line"), w.scan, w.typeCode, w.findCode, how.zip(HowPicture.entries) { t, p -> How(p, t) }, w.code, w.useCode, w.other, w.looking, w.connecting, w.found, w.done, { w.ready(it) }, w.failed, w.details, w.copy) }
     val state = when (Step.valueOf(j.text("step"))) { Step.welcome -> Joining.Welcome; Step.working -> Joining.Working(j.text("found").ifEmpty { null }); Step.done -> Joining.Done(j.text("found")); Step.failed -> Joining.Failed(j.text("why"), j.text("fix"), j.text("detail")) { use("help") } }
     BackHandler { m.ask("back") }

@@ -44,8 +44,6 @@ class Model(private val app: Application) : AndroidViewModel(app) {
     val style get() = look.text("style").ifEmpty { plain.text("style") }
     val palette get() = look.text("palette").ifEmpty { plain.text("palette") }
     val follow get() = look.optBoolean("follow", plain.optBoolean("follow"))
-    /** What goes round the emblem on the first screen. */
-    val things = hello.optJSONArray("things").words()
 
     /** What is to be seen; null until the core has answered the first time. */
     var window by mutableStateOf<JSONObject?>(null); private set

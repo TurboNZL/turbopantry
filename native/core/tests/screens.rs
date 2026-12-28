@@ -76,7 +76,7 @@ fn a_server_from_before() {
 /// The user's rule: platforms may arrange a page differently, but every feature stands somewhere or is left out with a reason.
 #[test]
 fn every_feature_has_its_place() {
-    use pantry_core::pages::*;
+    use pantry_core::pages::{faults, unnamed, ALL, FEATURES, PHONE};
     assert_eq!(faults(PHONE), Vec::<String>::new()); assert_eq!(feature_faults(FEATURES, ALL), Vec::<String>::new());
     let mut seen = BTreeSet::new(); let mut cores: Vec<Core> = ways().iter().map(|w| go(w)).collect();
     for tab in ["shop", "kitchen"] { let mut new = Core::default(); let mut k = kept(); for x in ["items", "list", "kitchen", "recipes"] { k[x] = json!([]); } call(&mut new, "start", json!({ "kept": k })); act(&mut new, "tab", Value::Null, json!(tab)); cores.push(new); }
@@ -89,14 +89,14 @@ fn every_feature_has_its_place() {
     for (status, body) in [(0, "".to_string()), (200, json!({ "recipe": { "title": "Soup" }, "warnings": ["No amounts were found"], "alternative": { "label": "Example", "url": "https://example.org" } }).to_string()), (1, String::new())] {
         let mut c = core(); act(&mut c, "import", Value::Null, Value::Null); let r = call(&mut c, "act", json!({ "act": "fetch", "fields": { "url": "https://x.org" } })); if status != 1 { settled(&mut c, r, status, &body); } cores.push(c);
     }
-    let mut bare = Core::default(); call(&mut bare, "start", json!({ "kept": { "server": { "url": "https://x.org", "token": "t" } } })); for t in ["shop", "cook", "kitchen"] { act(&mut bare, "tab", Value::Null, json!(t)); let (p, w) = bare.page(); assert_eq!(unnamed(p, &w.screen), Vec::<String>::new()); seen.extend(w.screen.sections.iter().map(|x| (p, x.name))); }
-    for c in &cores { let (p, w) = c.page(); if p.is_empty() { continue; } assert_eq!(unnamed(p, &w.screen), Vec::<String>::new()); seen.extend(w.screen.sections.iter().map(|x| (p, x.name))); seen.extend(w.screen.by_title.iter().chain(&w.screen.tools).map(|x| (p, x.name))); }
-    let never: Vec<String> = ALL.iter().flat_map(|(p, names)| names.iter().map(move |n| (*p, *n))).filter(|x| !seen.contains(x)).map(|(p, n)| format!("{p}.{n}")).collect(); assert_eq!(never, Vec::<String>::new(), "a name that no page uses, or one that was not tried");
+    let mut bare = Core::default(); call(&mut bare, "start", json!({ "kept": { "server": { "url": "https://x.org", "token": "t" } } })); for t in ["shop", "cook", "kitchen"] { act(&mut bare, "tab", Value::Null, json!(t)); let (p, w) = bare.page(); assert_eq!(unnamed(p, &w.screen), Vec::<String>::new()); seen.extend(names_on(&w.screen).map(|n| (p, n))); }
+    for c in &cores { let (p, w) = c.page(); if p.is_empty() { continue; } assert_eq!(unnamed(p, &w.screen), Vec::<String>::new()); seen.extend(names_on(&w.screen).map(|n| (p, n))); }
+    assert_eq!(pantry_core::pages::unseen(&seen), Vec::<String>::new());
 }
 /// What a painter is told once, and what comes with each message, so that no platform has a rule of its own for it.
 #[test]
 fn a_painter_has_nothing_to_make_up() {
-    let mut c = core(); let h = call(&mut c, "hello", json!({})); for w in Words::NAMES { assert!(h["words"][w].as_str().is_some_and(|x| !x.is_empty()), "{w}"); } assert_eq!(h["words"]["how"].as_array().unwrap().len(), 3); assert_eq!(h["things"].as_array().unwrap().len(), 8); assert_eq!(h["look"]["style"], "liquid");
+    let mut c = core(); let h = call(&mut c, "hello", json!({})); for w in Words::NAMES { assert!(h["words"][w].as_str().is_some_and(|x| !x.is_empty()), "{w}"); } assert_eq!(h["words"]["how"].as_array().unwrap().len(), 3); assert_eq!(call(&mut Core::default(), "screen", json!({}))["screen"]["join"]["icons"].as_array().unwrap().len(), 8); assert_eq!(h["look"]["style"], "liquid");
     let r = call(&mut c, "start", json!({ "kept": kept() })); let l = r["deeds"].as_array().unwrap().iter().find(|d| d["do"] == "listen").unwrap(); assert_eq!(l["pictures"], json!({ "CF-Access-Client-Id": "i", "CF-Access-Client-Secret": "s" }), "never the sign-in"); assert_eq!(l["tries"][5], 30_000);
     let said = |r: &Value| r["deeds"].as_array().unwrap().iter().find(|d| d["do"] == "copy" || d["do"] == "say").unwrap().clone(); assert_eq!(said(&act(&mut c, "copy", json!("x"), Value::Null))["seconds"], 4.5);
     let r = act(&mut c, "state", json!(1), json!("out")); let id = r["deeds"].as_array().unwrap().iter().find(|d| d["do"] == "request").unwrap()["id"].clone(); assert!(id.is_u64());

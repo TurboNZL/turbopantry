@@ -74,5 +74,7 @@ macro_rules! each { ($($p:ident),*) => {
     pub fn faults(all: &[Layout]) -> Vec<String> { let mut out = vec![]; $(match all.iter().find(|l| l.page == $p::PAGE) { Some(l) => out.extend(l.faults::<$p>()), None => out.push(format!("there is no layout for {}", $p::PAGE)) })* out }
     /// What a screen of this page describes without a name.
     pub fn unnamed(page: &str, s: &Screen) -> Vec<String> { match page { $(p if p == $p::PAGE => turbo_screens::unnamed::<$p>(s),)* _ => vec![format!("there is no page {page}")] } }
+    /// Names that are on none of the screens seen: page and name.
+    pub fn unseen(seen: &std::collections::BTreeSet<(&str, &str)>) -> Vec<String> { let mut out = vec![]; $(out.extend(turbo_screens::unseen::<$p>(&seen.iter().filter(|x| x.0 == $p::PAGE).map(|x| x.1).collect()));)* out }
 } }
 each!(Shop, Kitchen, Cook, Recipe, Cooking, Write, Settings, Outdated);

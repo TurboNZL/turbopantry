@@ -17,7 +17,7 @@ use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use strum::VariantNames;
 pub(crate) use turbo_screens::act;
-use turbo_screens::{Act, Icon, Words};
+use turbo_screens::{Act, Words};
 
 /// What only the host can do. Written into Kotlin by a test, so that none is forgotten.
 #[derive(Clone, Copy, Debug, serde::Serialize, VariantNames)]
@@ -128,11 +128,9 @@ impl Core {
         json!({ "deeds": std::mem::take(&mut self.deeds) }).to_string()
     }
 
-    /// What a painter has to know before the first page, asked for once: every word it says by itself, the look while nobody has chosen one, and what goes round the
-    /// emblem on the first screen.
+    /// What a painter has to know before the first page, asked for once: every word it says by itself, and the look while nobody has chosen one.
     fn hello() -> String {
-        json!({ "words": Words { how: HOW.map(Into::into).into(), ..Words::of("TurboPantry") }, "look": { "style": "liquid", "palette": "purple", "follow": true },
-            "things": [Icon::ChefHat, Icon::ShoppingCart, Icon::Refrigerator, Icon::BookOpen, Icon::Timer, Icon::Store, Icon::Package, Icon::ClipboardList] }).to_string()
+        json!({ "words": Words { how: HOW.map(Into::into).into(), ..Words::of("TurboPantry") }, "look": { "style": "liquid", "palette": "purple", "follow": true } }).to_string()
     }
 
     // ---------- the server ----------
@@ -149,7 +147,7 @@ impl Core {
     }
     pub(crate) fn deed(&mut self, d: Deed, mut more: Value) {
         // what may end in a message says how long that stays; longer when it can be undone
-        if matches!(d, Deed::Say | Deed::Ring | Deed::Copy | Deed::Open) { more["seconds"] = json!(if more["undo"].is_null() { 4.5 } else { 9.0 }); }
+        if matches!(d, Deed::Say | Deed::Ring | Deed::Copy | Deed::Open) { more["seconds"] = json!(turbo_screens::say("", (!more["undo"].is_null()).then(Act::default)).seconds); }
         more["do"] = json!(d); self.deeds.push(more);
     }
     pub(crate) fn keep(&mut self, key: &str, value: Value) { self.deed(Deed::Keep, json!({ "key": key, "value": value })); }
