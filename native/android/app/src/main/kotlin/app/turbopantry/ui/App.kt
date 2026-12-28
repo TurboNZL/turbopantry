@@ -92,9 +92,7 @@ private fun Shell(m: Model, w: JSONObject, menus: Menus, layers: Layers) {
                 (slideInHorizontally(spring(dampingRatio = 0.9f, stiffness = 500f)) { if (right) it / 5 else -it / 5 } + fadeIn()) togetherWith fadeOut(spring(stiffness = 1500f))
             }) { p -> m.drawn[p.key]?.let { x -> pages.SaveableStateProvider(p.key) { Page(m, x, if (p.key == key) desk else remember { Desk { _, _, _ -> } }, room) } } }
         }
-        val bg = LocalPalette.current.bg // what scrolls under the clock fades out
-        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars.add(WindowInsets(top = 14.dp))).background(Brush.verticalGradient(0f to bg.copy(alpha = 0.92f), 0.6f to bg.copy(alpha = 0.75f), 1f to bg.copy(alpha = 0f))))
-        if (look.grouped) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(with(density) { bottom.toDp() } + 18.dp).background(Brush.verticalGradient(0f to bg.copy(alpha = 0f), 0.22f to bg, 1f to bg)))
+        if (look.grouped) { val bg = LocalPalette.current.bg; Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(with(density) { bottom.toDp() } + 18.dp).background(Brush.verticalGradient(0f to bg.copy(alpha = 0f), 0.22f to bg, 1f to bg))) }
         Column(Modifier.align(Alignment.TopCenter).then(under).onSizeChanged { top = it.height }.statusBarsPadding().padding(horizontal = 10.dp, vertical = 6.dp)) { key(key) { TopBar(s, desk, behind, ::rest) } }
         val sides = if (attached) 0.dp else if (look.grouped) 8.dp else 12.dp
         Column(Modifier.align(Alignment.BottomCenter).then(under).imePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
