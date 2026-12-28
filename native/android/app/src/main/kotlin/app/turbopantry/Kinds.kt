@@ -9,7 +9,7 @@ enum class SetKind { card, bare, lines, grid }
 enum class Spread { chips, line, tiles, pill }
 enum class Typing { words, title, number, address, secret, code }
 enum class IconName { plus, trash2, check, bookOpen, `package`, shoppingCart, settings, packageX, undo2, pin, pencil, slidersHorizontal, store, listChecks, clock, users, externalLink, folderPlus, link2, chefHat, timer, pause, play, x, ellipsis, packagePlus, packageMinus, equal, arrowUp, arrowDown, copy, scanLine, smartphone, merge, camera, bell, refrigerator, clipboardList, box, map, rotateCw, arrowUpDown, mapPin, house }
-enum class Deed { request, listen, hush, keep, say, `open`, copy, scan, photo, alarm, ring, askNotify, notify, leave }
+enum class Deed { request, listen, hush, keep, say, `open`, copy, scan, photo, alarm, ring, askNotify, notify, speak, leave }
 enum class Step { welcome, working, done, failed }
 
 /** What the app says by itself, from the core. */

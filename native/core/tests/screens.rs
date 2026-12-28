@@ -101,6 +101,18 @@ fn a_painter_has_nothing_to_make_up() {
     let said = |r: &Value| r["deeds"].as_array().unwrap().iter().find(|d| d["do"] == "copy" || d["do"] == "say").unwrap().clone(); assert_eq!(said(&act(&mut c, "copy", json!("x"), Value::Null))["seconds"], 4.5);
     let r = act(&mut c, "state", json!(1), json!("out")); let id = r["deeds"].as_array().unwrap().iter().find(|d| d["do"] == "request").unwrap()["id"].clone(); assert!(id.is_u64());
 }
+/// The suite is told of every command, and each one answers once: at once, or when what it waits for came or the host gave up.
+#[test]
+fn every_voice_command_is_answered_once() {
+    let mut c = core(); let d = call(&mut c, "commands", json!({})); let all = d["commands"].as_array().unwrap(); assert_eq!(all.len(), 6); assert!(call(&mut c, "hello", json!({}))["patience"].as_u64().unwrap() < 5000);
+    let spoken = |r: &Value| r["deeds"].as_array().unwrap().iter().filter(|d| d["do"] == "speak").cloned().collect::<Vec<_>>();
+    for (n, k) in all.iter().enumerate() {
+        let id = k["id"].as_str().unwrap(); assert!(!k["sentences"].as_array().unwrap().is_empty()); assert_eq!(k["private"], !matches!(id, "add_item" | "remove_item"), "{id}");
+        let mut a = spoken(&call(&mut c, "voice", json!({ "to": n, "command": id, "captures": { "item": "milk", "dish": "pancakes" } }))); assert!(a.is_empty(), "{id} did not ask the server"); a.extend(spoken(&call(&mut c, "late", json!({ "to": n }))));
+        assert_eq!(a.len(), 1, "{id}"); assert_eq!(a[0]["to"], n); assert!(!a[0]["speech"].as_str().unwrap().is_empty());
+    }
+    for (n, bad) in [json!({ "to": 90 }), json!({ "to": 91, "command": "add_item", "captures": 7 }), json!({ "to": 92, "command": "add_item", "captures": { "item": ", and ,, and" } })].into_iter().enumerate() { let mut a = spoken(&call(&mut c, "voice", bad)); if a.is_empty() { a = spoken(&call(&mut c, "late", json!({ "to": 90 + n }))); } assert_eq!(a.len(), 1); }
+}
 #[test]
 fn an_unreadable_question_does_no_harm() { let mut c = core(); for (n, a) in [("act", "{"), ("answer", "[]"), ("nothing", "{}"), ("start", "{\"kept\":{\"items\":7}}")] { c.call(n, a); } assert!(c.call("screen", "").contains("key")); }
 #[test]

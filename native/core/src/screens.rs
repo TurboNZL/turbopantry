@@ -90,10 +90,7 @@ impl Core {
         if got.is_empty() && !soon.is_empty() { s.sections.push(section(Shop::Soon, "soon", "Probably need soon", Set::Bare, vec![Part::Buttons { buttons: soon.iter().map(|i| button(i.title(), act("add").of(i.id)).icon(Icon::Plus)).collect() }])); }
         if self.shop_map && !self.list.is_empty() { let foot = std::mem::take(&mut s.sections); s.sections = foot.into_iter().filter(|x| x.id == "trouble").collect(); self.shop_plan(&mut s, &open); if !got.is_empty() { s.foot = self::foot([done(got.len(), self.list.len())]); } return s; }
         // in the order of the shop; what stands in the same part of it is one card, and a part that is reached twice comes twice
-        let mut left = open.clone(); let mut parts: Vec<(&str, Vec<Part>)> = vec![];
-        for g in self.plan().order { let (mine, rest): (Vec<_>, Vec<_>) = left.into_iter().partition(|e| e.category == g); left = rest; if mine.is_empty() { continue; } let a = walk::area(&g); let new: Vec<Part> = mine.into_iter().map(|e| self.entry(e).into()).collect(); match parts.last_mut() { Some(p) if p.0 == a => p.1.extend(new), _ => parts.push((a, new)) } }
-        if !left.is_empty() { parts.push(("Other", left.into_iter().map(|e| self.entry(e).into()).collect())); }
-        s.sections.extend(parts.into_iter().enumerate().map(|(n, (a, p))| section(Shop::List, format!("{a} {n}"), a, Set::Lines, p)));
+        s.sections.extend(self.walked(open).into_iter().enumerate().map(|(n, (a, p))| section(Shop::List, format!("{a} {n}"), a, Set::Lines, p.into_iter().map(|e| self.entry(e).into()).collect())));
         // until something was bought for the first time: what most lists start with, and other ways to fill one
         let new = known && self.known_of.iter().all(|k| k.bought.is_empty() && k.said.is_none()) && self.unsent.is_empty() && got.is_empty();
         if new { let left: Vec<Button> = OFTEN.iter().filter(|n| !self.list.iter().any(|e| item_key(&e.name) == item_key(n))).map(|n| button(*n, act("often").of(*n)).icon(Icon::Plus)).collect(); if !left.is_empty() { s.sections.push(section(Shop::Often, "often", "Often on a list", Set::Bare, vec![Part::Buttons { buttons: left }])); }
@@ -101,6 +98,13 @@ impl Core {
         if self.list.is_empty() && known && !new { s.sections.push(bare(Shop::Empty, "none", vec![blank(Icon::ShoppingCart, "Nothing to buy.")])); }
         if !got.is_empty() { s.sections.push(section(Shop::Trolley, "trolley", "In the trolley", Set::Lines, got.iter().map(|e| self.entry(e).into()).collect())); s.foot = foot([done(got.len(), self.list.len())]); }
         s
+    }
+    /// What is to get, by the parts of the shop in the order they are walked.
+    pub(crate) fn walked<'a>(&self, mut left: Vec<&'a Entry>) -> Vec<(&'static str, Vec<&'a Entry>)> {
+        let mut parts: Vec<(&str, Vec<&Entry>)> = vec![];
+        for g in self.plan().order { let (mine, rest): (Vec<_>, Vec<_>) = left.into_iter().partition(|e| e.category == g); left = rest; if mine.is_empty() { continue; } let a = walk::area(&g); match parts.last_mut() { Some(p) if p.0 == a => p.1.extend(mine), _ => parts.push((a, mine)) } }
+        if !left.is_empty() { parts.push(("Other", left)); }
+        parts
     }
     /// Away from home: a list of its own. That it is on stands at the top, with one tap to end it.
     fn away_page(&self, s: &mut Screen, stay: &Stay) {
@@ -179,15 +183,17 @@ impl Core {
         let mut s = Screen { title: "Cook".into(), find: self.find_box("Search, or an ingredient"), tools: vec![menu_key(Icon::Plus, "Add a recipe", vec![pic(Icon::Link2, "Import from a link or text", act("import")), pic(Icon::Pencil, "Write one", act("write"))]).named(Cook::Add)], sections: self.state(Topic::Recipes, Cook::Trouble, Cook::Busy), ..Screen::default() };
         if !self.groups.is_empty() { s.sections.push(bare(Cook::Groups, "groups", vec![Part::Choices { options: self.groups.iter().map(|g| Choice { id: g.id.to_string(), label: format!("{} {}", g.name, g.count), group: String::new() }).collect(), on: self.group.iter().map(i64::to_string).collect(), many: false, beside: None, act: act("group"), set: Spread::Chips }])); }
         // what the phone knows is shown at once: titles and tags of all, ingredients of those opened here; the server knows the rest
-        let hit = |r: &Summary| (!typed.is_empty() && self.found.0 == self.typed() && self.found.1.contains(&r.id)) || words.iter().all(|w| r.title.to_lowercase().contains(w) || r.tags.iter().any(|t| t.contains(w)) || self.recipe(r.id).is_some_and(|o| o.description.to_lowercase().contains(w) || o.ingredients.iter().any(|i| i.name.to_lowercase().contains(w))));
+        let hit = |r: &Summary| (!typed.is_empty() && self.found.0 == self.typed() && self.found.1.contains(&r.id)) || self.about(r, &words);
         let mut some: Vec<&Summary> = self.recipes.iter().filter(|r| self.group.is_none_or(|g| r.group_ids.contains(&g)) && hit(r)).collect(); some.sort_by_key(|r| self.missing(r)); let some: Vec<Part> = some.into_iter().map(|r| self.tile(r)).collect(); // what can be cooked now comes first
         if !some.is_empty() { s.sections.push(section(Cook::Recipes, "recipes", "", Set::Grid, some)); }
         else if self.known.contains(&Topic::Recipes) { s.sections.push(bare(Cook::Empty, "none", vec![blank(Icon::BookOpen, if self.recipes.is_empty() { "No recipes yet. Import one from a website, or write it yourself." } else { "Nothing matches that." })])); }
         s
     }
     fn picture(&self, u: &Option<String>) -> String { match u.as_deref() { Some(u) if u.starts_with("/images/") => format!("{}{u}", self.server.as_ref().map_or("", |s| &s.url)), u => u.unwrap_or("").into() } }
+    /// Whether every word is in its title, its tags, or what the phone knows of the rest.
+    pub(crate) fn about(&self, r: &Summary, words: &[&str]) -> bool { words.iter().all(|w| r.title.to_lowercase().contains(w) || r.tags.iter().any(|t| t.contains(w)) || self.recipe(r.id).is_some_and(|o| o.description.to_lowercase().contains(w) || o.ingredients.iter().any(|i| i.name.to_lowercase().contains(w)))) }
     /// How many of its ingredients are probably not in the house.
-    fn missing(&self, r: &Summary) -> usize { r.item_ids.iter().filter(|i| self.item(**i).is_none_or(|x| matches!(self.status(x).state, State::Out | State::Never))).count() }
+    pub(crate) fn missing(&self, r: &Summary) -> usize { r.item_ids.iter().filter(|i| self.item(**i).is_none_or(|x| matches!(self.status(x).state, State::Out | State::Never))).count() }
     fn tile(&self, r: &Summary) -> Part {
         let note: Vec<String> = [r.total_minutes.filter(|m| *m > 0.0).map(minutes), Some(match self.missing(r) { _ if self.stay().is_some() => String::new(), 0 if r.item_ids.is_empty() => String::new(), 0 => "probably have it all".into(), n => format!("need {n}") }).filter(|t| !t.is_empty())].into_iter().flatten().collect();
         Tile { id: format!("recipe {}", r.id), title: r.title.clone(), note: note.join(" · "), picture: photo(self.picture(&r.image_url)), act: Some(act("recipe").of(r.id)), menu: vec![pic(Icon::FolderPlus, "Groups", act("groups").of(r.id)), pic(Icon::Trash2, "Delete", delete_recipe(r.id, &r.title)).bad()] }.into()

@@ -46,10 +46,10 @@ export function addToList(db: Db, input: AddInput, user: string, recipeId: numbe
 
   const open = db.prepare(`${SELECT} WHERE l.item_id = ? AND l.checked = 0`).get(item.id) as Row | undefined;
   if (open) {
-    let merged: number | null = open.qty;
+    let merged: number | null = open.qty; let as = open.unit;
     if (qty !== null && open.qty !== null) { const c = convertAmount(qty, unit, open.unit, gramsPerCupFor(item.name, item.gramsPerCup)); if (c !== null) merged = open.qty + c; }
-    else if (qty !== null && open.qty === null) merged = qty;
-    db.prepare('UPDATE list_items SET qty = ?, adds_stock = ?, note = CASE WHEN ? != \'\' AND instr(note, ?) = 0 THEN trim(note || \' \' || ?) ELSE note END WHERE id = ?').run(merged, keep || !open.adds_stock ? 0 : 1, note, note, note, open.id);
+    else if (qty !== null && open.qty === null) { merged = qty; as = unit; } // the first amount brings its unit along
+    db.prepare('UPDATE list_items SET qty = ?, unit = ?, adds_stock = ?, note = CASE WHEN ? != \'\' AND instr(note, ?) = 0 THEN trim(note || \' \' || ?) ELSE note END WHERE id = ?').run(merged, as, keep || !open.adds_stock ? 0 : 1, note, note, note, open.id);
     return toEntry(getEntry(db, open.id)!);
   }
   const res = db.prepare('INSERT INTO list_items (item_id, name, qty, unit, note, category, added_by, recipe_id, adds_stock) VALUES (?,?,?,?,?,?,?,?,?)')

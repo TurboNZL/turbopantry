@@ -65,7 +65,7 @@ impl Core {
         let (mut a, b): (Vec<&Item>, Vec<&Item>) = search_items(&self.items, &p.words, 12).into_iter().partition(fits); a.extend(b); a.truncate(6); a
     }
     pub(crate) fn exact(&self) -> Option<&Item> { let w = item_key(&parse_quick_add(self.typed()).words); if w.is_empty() { None } else { self.items.iter().find(|i| i.names().any(|n| item_key(n) == w)) } }
-    fn add_lines(&mut self, lines: Vec<Value>, recipe: Option<i64>, said: String) { if self.stay().is_some() { self.add_away(lines, said); } else if !lines.is_empty() { self.send("POST", "/api/list/many", json!({ "lines": lines, "recipeId": recipe }), &[Topic::List, Topic::Items], Back::Nothing, Then::Added(said)); } }
+    pub(crate) fn add_lines(&mut self, lines: Vec<Value>, recipe: Option<i64>, said: String) { if self.stay().is_some() { self.add_away(lines, said); } else if !lines.is_empty() { self.send("POST", "/api/list/many", json!({ "lines": lines, "recipeId": recipe }), &[Topic::List, Topic::Items], Back::Nothing, Then::Added(said)); } }
     fn add(&mut self, item: i64) { let p = parse_quick_add(self.typed()); let Some(i) = self.item(item) else { return }; let (t, u) = (i.title(), p.unit.or_else(|| p.qty.and(i.unit.clone()))); self.set_find(""); self.close(); self.add_lines(vec![json!({ "itemId": item, "qty": p.qty, "unit": u })], None, format!("{t} is on the list")); }
     fn add_new(&mut self) { let p = parse_quick_add(self.typed()); if p.words.is_empty() { return; } self.set_find(""); self.add_lines(vec![json!({ "name": p.words, "qty": p.qty, "unit": p.unit })], None, format!("{} is on the list", title_case(&p.words))); }
     /// The key at the end of the keyboard: the best offer, or a new thing.

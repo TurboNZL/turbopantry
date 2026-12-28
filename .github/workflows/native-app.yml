@@ -43,12 +43,14 @@ jobs:
           { echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks"; echo "ANDROID_KEYSTORE_PASSWORD=$SUITE_PASS"; echo "ANDROID_KEY_ALIAS=turbosuite"; echo "ANDROID_KEY_PASSWORD=$SUITE_PASS"; } >> "$GITHUB_ENV"
       - name: The APK
         run: |
-          gradle -p native/android :app:assembleRelease -PappVersion=2026.12.$((1000 + ${{ github.run_number }}))
-          mkdir -p out && cp native/android/app/build/outputs/apk/release/app-release.apk out/app.apk && cp native/android/app/build/outputs/mapping/release/mapping.txt out/ && ls -l out
+          gradle -p native/android :app:assembleRelease :stranger:assembleDebug -PappVersion=2026.12.$((1000 + ${{ github.run_number }}))
+          mkdir -p out && cp native/android/app/build/outputs/apk/release/app-release.apk out/app.apk && cp native/android/app/build/outputs/mapping/release/mapping.txt out/ && mkdir -p other && cp native/android/stranger/build/outputs/apk/debug/stranger-debug.apk other/ && ls -l out
           $(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner verify --print-certs out/app.apk | tee certs.txt | grep -E 'DN|SHA-256'
           grep -q 5039379be5058a5ed1c1299b79ecf2304efda0e1fe75e8e62d91d656f5a11364 certs.txt || { echo "::error::not signed with the TurboSuite key: it could not be installed over the app"; exit 1; }
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: out }
+      - uses: actions/upload-artifact@v4
+        with: { name: stranger, path: other }
   emulator:
     needs: build
     runs-on: ubuntu-24.04
@@ -61,6 +63,8 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - uses: actions/download-artifact@v4
         with: { name: apk, path: out }
+      - uses: actions/download-artifact@v4
+        with: { name: stranger, path: other }
       - name: Start an emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -74,7 +78,7 @@ jobs:
           timeout 900 $sdk/platform-tools/adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 /tmp/emulator.log; exit 1; }
       - name: Use the app
         timeout-minutes: 32
-        run: node native/android/ci/drive.mjs out/app.apk shots
+        run: node native/android/ci/drive.mjs out/app.apk shots other/stranger-debug.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: shots }

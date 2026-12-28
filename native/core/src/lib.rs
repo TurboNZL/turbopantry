@@ -16,6 +16,7 @@ pub mod pages;
 pub mod screens;
 pub mod stock;
 mod text;
+pub mod voice;
 pub mod walk;
 pub mod words;
 

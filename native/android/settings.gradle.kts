@@ -4,4 +4,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "turbopantry-native"
-include(":app", ":kit") // the kit comes from get-kit.sh
+include(":app", ":kit", ":stranger") // the kit comes from get-kit.sh

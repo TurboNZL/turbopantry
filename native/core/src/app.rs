@@ -45,6 +45,8 @@ pub enum Deed {
     /// Ask Android whether notifications are allowed.
     AskNotify,
     Notify,
+    /// The answer (`ok`, `speech`, `final`) to the voice question the host numbered `to`.
+    Speak,
     /// Nothing is left to go back to.
     Leave,
 }
@@ -94,6 +96,8 @@ pub struct Core {
     /// What the server found for the words typed: it also looks at ingredients of recipes this phone never opened.
     pub(crate) found: (String, Vec<i64>), pub(crate) servings: BTreeMap<i64, f64>, pub(crate) ticked: BTreeSet<(i64, usize)>, pub(crate) cook: Cook, pub(crate) timers: Vec<Timer>, pub(crate) draft: Option<Draft>, pub(crate) drafts: u64, pub(crate) busy: String, pub(crate) wrong: String, /// The server is older than this app can use.
     pub(crate) old: bool,
+    /// Voice questions that wait for the server.
+    pub(crate) asks: Vec<crate::voice::Ask>,
     /// On the way in: where to, whether TurboPantry answered there, why it did not work, and the moment of success before the app opens.
     pub(crate) joining: Option<Server>, pub(crate) met: bool, pub(crate) shut: Option<Shut>, pub(crate) entering: bool,
     /// A recipe on its way out: items still to make, then the recipe itself.
@@ -123,14 +127,17 @@ impl Core {
             "link" => self.link(a["text"].as_str().unwrap_or(""), a["scanned"] == true),
             "code" => return json!({ "wrong": Self::read_code(a["text"].as_str().unwrap_or("")).err() }).to_string(),
             "back" => self.back(),
+            "commands" => return Self::commands(),
+            "voice" => self.voice(a["to"].as_u64().unwrap_or(0), a["command"].as_str().unwrap_or(""), &a["captures"]),
+            "late" => self.late(a["to"].as_u64().unwrap_or(0)),
             _ => return json!({ "error": format!("no question {name}") }).to_string(),
         }
         json!({ "deeds": std::mem::take(&mut self.deeds) }).to_string()
     }
 
-    /// What a painter has to know before the first page, asked for once: every word it says by itself, and the look while nobody has chosen one.
+    /// What a painter has to know before the first page, asked for once: every word it says by itself, the look while nobody has chosen one, and how long a voice question may take (`patience`).
     fn hello() -> String {
-        json!({ "words": Words { how: HOW.map(Into::into).into(), ..Words::of("TurboPantry") }, "look": { "style": "liquid", "palette": "purple", "follow": true } }).to_string()
+        json!({ "words": Words { how: HOW.map(Into::into).into(), ..Words::of("TurboPantry") }, "look": { "style": "liquid", "palette": "purple", "follow": true }, "patience": crate::voice::WAIT }).to_string()
     }
 
     // ---------- the server ----------
@@ -175,9 +182,12 @@ impl Core {
     /// A finished shop on its way to the server.
     pub(crate) fn sending(&self, trip: &str) -> bool { self.jobs.values().any(|j| matches!(&j.back, Back::Trip(t) if t == trip)) }
     pub(crate) fn changing(&self, t: Topic) -> bool { self.jobs.values().any(|j| !j.load && j.topics.contains(&t)) }
+    pub(crate) fn fetching(&self, t: Topic) -> bool { self.jobs.values().any(|j| j.load && j.topics.contains(&t)) }
+    /// The number of the last request.
+    pub(crate) fn next(&self) -> u64 { self.next }
     pub(crate) fn load(&mut self, t: Topic) {
         if self.changing(t) { return; } // it is fetched when that is through
-        if self.jobs.values().any(|j| j.load && j.topics.contains(&t)) { self.again.insert(t); return; }
+        if self.fetching(t) { self.again.insert(t); return; }
         let Some(s) = self.server.clone() else { return }; self.request(&s, "GET", &t.path(), Value::Null, false, Job { topics: vec![t], load: true, back: Back::Nothing, then: Then::Load });
     }
 
@@ -187,12 +197,13 @@ impl Core {
         if job.load {
             let t = job.topics[0]; let once_more = self.again.remove(&t);
             if good { self.trouble = None; if !self.changing(t) && !once_more { self.take(t, v); } } else if status == 404 && matches!(t, Topic::Recipe(_)) { self.gone(t); } else if t != Topic::Devices && t != Topic::Pairs { self.trouble = Some(if status == 0 { AWAY.into() } else { problem(status, &v) }); }
-            if once_more { self.load(t); }
+            if once_more { self.load(t); } else if !good || !self.changing(t) { self.fetched(t, good); }
             return;
         }
         if !good { if let Then::Knock(s) | Then::Connect(s) = &job.then { let s = s.clone(); return self.shut(&s, status, &v); } }
         if let (0, Back::Trip(_)) = (status, &job.back) { return; } // no connection: it is kept, and sent when there is one
-        if good { self.follow(job.then, v); } else { self.undo(job.back); self.failed(job.then, problem(status, &v)); }
+        let why = (!good).then(|| problem(status, &v)); self.came_back(id, why.as_deref(), &v);
+        match why { None => self.follow(job.then, v), Some(why) => { self.undo(job.back); self.failed(job.then, why); } }
         for t in job.topics { self.load(t); }
     }
     fn failed(&mut self, then: Then, why: String) {
@@ -496,8 +507,12 @@ impl Core {
         }
     }
     fn search(&mut self) {
-        let q = self.typed().to_string(); if q.chars().count() < 2 { return; } let Some(s) = self.server.clone() else { return };
-        self.request(&s, "GET", &format!("/api/recipes?q={}", q.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>()), Value::Null, false, Job { topics: vec![], load: false, back: Back::Nothing, then: Then::Found(q) });
+        let q = self.typed().to_string(); if q.chars().count() < 2 { return; } self.look_up(&q.clone(), Then::Found(q));
+    }
+    /// Lets the server look for recipes; the number of the request.
+    pub(crate) fn look_up(&mut self, q: &str, then: Then) -> u64 {
+        let Some(s) = self.server.clone() else { return 0 };
+        self.request(&s, "GET", &format!("/api/recipes?q={}", q.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>()), Value::Null, false, Job { topics: vec![], load: false, back: Back::Nothing, then }); self.next
     }
     fn page_opened(&mut self) { match self.page.as_str() { "duplicates" => self.load(Topic::Pairs), "server" => { self.load(Topic::Devices); self.load(Topic::Status); } _ => {} } }
 
@@ -541,7 +556,7 @@ fn too_old(health: &Value) -> bool { !health["features"].as_array().is_some_and(
 pub(crate) const OLD: &str = "Your TurboPantry server is older than this app and has to be updated first.";
 /// Finds the program and the account it belongs to by itself, whatever folder and account the installer used, and needs no rights of that account.
 pub(crate) const UPDATE: &str = "APP=$(dirname \"$(dirname \"$(systemctl show -p WorkingDirectory --value turbopantry)\")\"); sudo -u \"$(stat -c %U \"$APP\")\" -H bash \"$APP/scripts/update.sh\" --live && sudo systemctl restart turbopantry";
-const AWAY: &str = "The server could not be reached.";
+pub(crate) const AWAY: &str = "The server could not be reached.";
 const NOT_OURS: &str = "That address did not answer like a TurboPantry server. If it sits behind Cloudflare Access, it needs the service token too.";
 /// What went wrong, in words.
 fn problem(status: u64, v: &Value) -> String {

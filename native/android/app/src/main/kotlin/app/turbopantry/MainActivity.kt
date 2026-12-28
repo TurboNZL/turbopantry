@@ -14,7 +14,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import app.turbopantry.ui.App
 import com.journeyapps.barcodescanner.ScanContract
@@ -25,7 +24,7 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
 class MainActivity : ComponentActivity() {
-    private val model: Model by viewModels()
+    private val model by lazy { (application as PantryApp).model }
     private val scanner = registerForActivityResult(ScanContract()) { r -> r.contents?.let { model.ask("link", json("text" to it, "scanned" to true)) } }
     private val asker = registerForActivityResult(ActivityResultContracts.RequestPermission()) { } // without it the timers still ring in the app
     private val chooser = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> lifecycleScope.launch { model.photo(u?.let { withContext(Dispatchers.IO) { small(it) } }) } }

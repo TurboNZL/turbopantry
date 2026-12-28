@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
+    <queries><package android:name="turbonzl.turbodroidauto.android" /></queries>
+
     <!-- a server at home is often plain http; no backup, because the sign-in is in the app's files -->
     <application
         android:name=".PantryApp"
@@ -38,6 +40,8 @@
         </activity>
         <!-- the scanner's own manifest says sideways: it follows how the phone is held instead -->
         <activity android:name="com.journeyapps.barcodescanner.CaptureActivity" android:screenOrientation="fullSensor" tools:replace="screenOrientation" />
+        <!-- voice commands for TurboSuite; it checks who asks at every message -->
+        <service android:name=".Voice" android:exported="true"><intent-filter><action android:name="turbonzl.droidauto.HOOK" /></intent-filter></service>
         <receiver android:name=".TimerReceiver" android:exported="false" />
     </application>
 </manifest>

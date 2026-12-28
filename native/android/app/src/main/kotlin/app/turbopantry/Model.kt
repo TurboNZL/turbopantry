@@ -9,16 +9,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import turbonzl.kit.readPalettes
@@ -30,7 +32,8 @@ import java.util.concurrent.Executors
 class Said(val text: String, val undo: JSONObject?)
 
 /** The host of the core: tells it what happened, does its deeds and holds the screen it describes. No words and no rules here. */
-class Model(private val app: Application) : AndroidViewModel(app) {
+class Model(private val app: Application) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) // as long as the app lives
     // one thread for the core, so that everything happens in the order it was done
     private val thread = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val turn = Mutex()
@@ -66,7 +69,7 @@ class Model(private val app: Application) : AndroidViewModel(app) {
     }
 
     /** Asks the core, does what it answers, and draws again. */
-    fun ask(name: String, args: JSONObject = JSONObject()) { viewModelScope.launch { now(name, args) } }
+    fun ask(name: String, args: JSONObject = JSONObject()) { scope.launch { now(name, args) } }
     private suspend fun now(name: String, args: JSONObject = JSONObject()) {
         val at = System.currentTimeMillis()
         val (deeds, w) = withContext(thread) {
@@ -78,17 +81,17 @@ class Model(private val app: Application) : AndroidViewModel(app) {
     private fun show(w: JSONObject) {
         val key = w.text("key"); if (drawn.size > 12) drawn.keys.filter { it != key && it != window?.text("key") }.forEach(drawn::remove)
         drawn[key] = w.getJSONObject("screen"); window = w
-        waiting?.cancel(); val again = w.optDouble("again"); if (!again.isNaN()) waiting = viewModelScope.launch { delay((again - System.currentTimeMillis()).toLong().coerceIn(20, 60_000)); waiting = null; now("tick") }
+        waiting?.cancel(); val again = w.optDouble("again"); if (!again.isNaN()) waiting = scope.launch { delay((again - System.currentTimeMillis()).toLong().coerceIn(20, 60_000)); waiting = null; now("tick") }
     }
     fun use(a: JSONObject, value: Any?, fields: Map<String, String>) = ask("act", json("act" to a.text("act"), "of" to a.opt("of"), "value" to value, "fields" to JSONObject(fields)))
     /** What is wrong with a code somebody typed, or null. The core answers this at once and changes nothing. */
     fun wrong(code: String): String? = JSONObject(Rust.core("code", json("text" to code).toString())).text("wrong").ifEmpty { null }
     fun hush() { said = null }
-    private fun say(d: JSONObject, text: String, undo: JSONObject? = null) { said = Said(text, undo); hush?.cancel(); hush = viewModelScope.launch { delay((d.getDouble("seconds") * 1000).toLong()); said = null } }
+    private fun say(d: JSONObject, text: String, undo: JSONObject? = null) { said = Said(text, undo); hush?.cancel(); hush = scope.launch { delay((d.getDouble("seconds") * 1000).toLong()); said = null } }
 
     private fun run(d: JSONObject) {
         when (Deed.valueOf(d.text("do"))) {
-            Deed.request -> { val go: suspend () -> Unit = { answer(d.getLong("id"), Wire.send(d.text("method"), d.text("url"), Wire.headers(d.getJSONObject("headers")), if (d.text("method") == "GET") null else Wire.json(d.text("body")))) }; viewModelScope.launch { if (d.optBoolean("turn")) turn.withLock { go() } else go() } }
+            Deed.request -> { val go: suspend () -> Unit = { answer(d.getLong("id"), Wire.send(d.text("method"), d.text("url"), Wire.headers(d.getJSONObject("headers")), if (d.text("method") == "GET") null else Wire.json(d.text("body")))) }; scope.launch { if (d.optBoolean("turn")) turn.withLock { go() } else go() } }
             Deed.listen -> { stream = d; if (seen || notify) listen() }
             Deed.hush -> { stream = null; live?.cancel(); live = null }
             Deed.keep -> keep(d.text("key"), d.opt("value"))
@@ -101,6 +104,7 @@ class Model(private val app: Application) : AndroidViewModel(app) {
             Deed.ring -> { say(d, d.text("text")); if (seen) Timers.ring(app, d.optBoolean("sound")) }
             Deed.askNotify -> act?.askNotify()
             Deed.notify -> Timers.notify(app, Timers.LIST, d.text("kind"), d.text("title"), d.text("text"))
+            Deed.speak -> asked.remove(d.getLong("to"))?.complete(json("ok" to d.getBoolean("ok"), "speech" to d.text("speech"), "final" to d.getBoolean("final")))
             Deed.leave -> act?.moveTaskToBack(true)
         }
     }
@@ -108,12 +112,19 @@ class Model(private val app: Application) : AndroidViewModel(app) {
     private fun keep(key: String, value: Any?) {
         if (key == "look") look = value as? JSONObject ?: JSONObject()
         if (key == "settings") notify = (value as? JSONObject)?.optBoolean("notify") == true
-        viewModelScope.launch(thread) { val f = File(folder, "$key.json"); if (value == null || value == JSONObject.NULL) f.delete() else { val t = File(folder, "$key.new"); t.writeText(value.toString()); t.renameTo(f) } } // whole or not at all
+        scope.launch(thread) { val f = File(folder, "$key.json"); if (value == null || value == JSONObject.NULL) f.delete() else { val t = File(folder, "$key.new"); t.writeText(value.toString()); t.renameTo(f) } } // whole or not at all
     }
-    private fun listen() { val d = stream ?: return; live?.cancel(); live = Wire.listen(viewModelScope, d.text("url"), Wire.headers(d.getJSONObject("headers")), Wire.headers(d.getJSONObject("pictures")), d.getJSONArray("tries").let { a -> List(a.length()) { a.getLong(it) } }) { topic, by -> withContext(Dispatchers.Main) { now("event", json("topic" to topic, "by" to by, "seen" to seen)) } } }
+    private fun listen() { val d = stream ?: return; live?.cancel(); live = Wire.listen(scope, d.text("url"), Wire.headers(d.getJSONObject("headers")), Wire.headers(d.getJSONObject("pictures")), d.getJSONArray("tries").let { a -> List(a.length()) { a.getLong(it) } }) { topic, by -> withContext(Dispatchers.Main) { now("event", json("topic" to topic, "by" to by, "seen" to seen)) } } }
+
+    private val asked = HashMap<Long, CompletableDeferred<JSONObject>>(); private var number = 0L
+    /** A command by voice, with or without a screen. The core answers when the server has, and at the latest when it is told that the time is up. */
+    suspend fun voice(command: String, captures: JSONObject): JSONObject {
+        val to = ++number; val said = CompletableDeferred<JSONObject>().also { asked[to] = it }
+        try { now("voice", json("to" to to, "command" to command, "captures" to captures)); withTimeoutOrNull(hello.getLong("patience")) { said.await() }?.let { return it }; now("late", json("to" to to)); return said.await() } finally { asked.remove(to) }
+    }
 
     /** The picture somebody chose, made small enough to send; null: none. */
-    fun photo(jpeg: ByteArray?) { val d = photo ?: return; photo = null; if (jpeg == null) return; viewModelScope.launch { answer(d.getLong("id"), Wire.send("POST", d.text("url"), Wire.headers(d.getJSONObject("headers")), Wire.picture(jpeg))) } }
+    fun photo(jpeg: ByteArray?) { val d = photo ?: return; photo = null; if (jpeg == null) return; scope.launch { answer(d.getLong("id"), Wire.send("POST", d.text("url"), Wire.headers(d.getJSONObject("headers")), Wire.picture(jpeg))) } }
 
     fun attach(a: MainActivity) { act = a }
     fun detach(a: MainActivity) { if (act === a) act = null }
@@ -121,5 +132,4 @@ class Model(private val app: Application) : AndroidViewModel(app) {
         val first = window == null; seen = on
         if (on) { if (live?.isActive != true) listen(); if (!first) ask("wake") } else if (!notify) { live?.cancel(); live = null }
     }
-    override fun onCleared() { thread.close() }
 }
