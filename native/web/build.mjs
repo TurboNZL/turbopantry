@@ -23,6 +23,7 @@ const js = outputFiles[0].text.replace(/<\/(script)/gi, '<\\/$1');
 mkdirSync(`${here}dist`, { recursive: true });
 writeFileSync(`${here}dist/turbopantry-web.html`, `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>TurboPantry web try-out</title>
+<meta name="claude:search" content="TurboPantry in a browser: a shopping list, recipes with timers and a kitchen that guesses what is left, filled with made-up food. Tap through it; reloading starts over. Dark, glassy look.">
 <style>html,body{margin:0;height:100%;overflow:hidden;background:#0d0b14;color:#e8e6f0;font:16px system-ui,sans-serif}#note{position:fixed;inset:0;display:grid;place-content:center;text-align:center;padding:24px}canvas{touch-action:none}</style></head>
 <body><div id="note">Starting TurboPantry with made-up food…</div><script>${js}</script></body></html>
 `);
