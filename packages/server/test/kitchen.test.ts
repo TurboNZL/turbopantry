@@ -42,6 +42,9 @@ describe('the kitchen', () => {
   let call: Awaited<ReturnType<typeof serve>>['call']; const id: Record<string, number> = {}; const qty = async (n: string) => (await call('GET', '/api/items')).body.find((i: any) => i.id === id[n]);
   beforeAll(async () => { ({ call } = await serve(openDb(':memory:'))); for (const [name, b] of Object.entries({ milk: {}, bread: {}, flour: { qty: 750, unit: 'g' } })) id[name] = (await call('POST', '/api/items', { name, ...b })).body.id; });
   const known = async (n: string) => (await call('GET', '/api/kitchen')).body.items.find((x: any) => x.itemId === id[n]);
+  it('the first amount given for something on the list brings its unit along', async () => {
+    await call('POST', '/api/list', { itemId: id.milk, qty: null }); const e = (await call('POST', '/api/list', { itemId: id.milk, qty: 2, unit: 'l' })).body; expect([e.qty, e.unit]).toEqual([2, 'l']); await call('DELETE', `/api/list/${e.id}`);
+  });
   it('a shop: bought once however often it is sent, remembered with its ticks, and undone whole', async () => {
     const a = (await call('POST', '/api/list', { itemId: id.milk, qty: null })).body, b = (await call('POST', '/api/list', { itemId: id.bread, qty: null, stock: 'keep' })).body; expect(a.qty).toBeNull();
     const trip = { id: 'trip-0001', storeId: null, at: '2026-12-20T03:00:00Z', ticks: [{ entryId: a.id, group: 'Milk & cream', at: '2026-12-20T02:50:00Z' }, { entryId: b.id, group: 'Bread', at: '2026-12-20T02:55:00Z' }, { entryId: 999, group: 'Fruit', at: '2026-12-20T02:56:00Z' }] };
