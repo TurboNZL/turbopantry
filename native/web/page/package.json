@@ -1,0 +1,7 @@
+{
+  "name": "pantry-web-page",
+  "private": true,
+  "type": "module",
+  "description": "What build.mjs needs to put the browser try-out into one page.",
+  "devDependencies": { "buffer": "6.0.3", "esbuild": "0.25.12", "sql.js": "1.13.0" }
+}

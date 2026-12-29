@@ -1,0 +1,28 @@
+# TurboPantry in a browser: the app's core, drawn by the engine's egui painter. A try-out, not the released web app. build.mjs makes the page.
+[package]
+name = "pantry-web"
+version = "0.1.0"
+edition = "2024"
+license = "PolyForm-Noncommercial-1.0.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+pantry-core = { path = "../core" }
+turbo-screens = { path = "../screens" }
+turbo-egui = { path = "../egui-kit" }
+turbo-egui-paint = { path = "../egui-paint" }
+egui = "0.38.1"
+serde_json = "1"
+wasm-bindgen = "=0.2.131"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]
