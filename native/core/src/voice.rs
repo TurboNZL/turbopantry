@@ -17,12 +17,14 @@ pub const WAIT: u32 = 4000;
 const ALOUD: usize = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Command { Add, Remove, Have, List, Soon, Recipe }
+pub(crate) enum Command { Add, /** on the list, and marked as out in the kitchen */ Out, /** the same, as running low */ Low, Remove, Have, List, Soon, Recipe }
 /// Id, whether it tells what the household has (never offered to an online assistant), and its sentences: `(a|b)` one of these, `?` may be left out, `.x.` free text.
 /// They were tried in TurboSuite against the sentences of the other apps (its native/core/tests/pantry.json): a list or tasks without "shopping" or "grocery" are
 /// TurboKeep's, and "we need to leave" is nobody's.
-const COMMANDS: [(Command, &str, bool, &[&str]); 6] = [
-    (Command::Add, "add_item", false, &["(add|put) .item. (to|on) (my|the|our)? (shopping list|shopping|groceries|grocery list)", "we need (to buy|to get|some|more) .item.", "we need .item. from the (shop|shops|supermarket)", "(we are|we're|i am|i'm) (nearly|almost)? out of .item.", "(we|we have|we've) (ran|run) out of .item.", "buy .item."]),
+const COMMANDS: [(Command, &str, bool, &[&str]); 8] = [
+    (Command::Add, "add_item", false, &["(add|put) .item. (to|on) (my|the|our)? (shopping list|shopping|groceries|grocery list)", "we need (to buy|to get|some|more) .item.", "we need .item. from the (shop|shops|supermarket)", "buy .item."]),
+    (Command::Out, "out_item", false, &["(we are|we're|i am|i'm) out of .item.", "(we|we have|we've) (ran|run) out of .item."]),
+    (Command::Low, "low_item", false, &["(we are|we're|i am|i'm) (nearly|almost) out of .item."]),
     (Command::Remove, "remove_item", false, &["(take|remove|cross|delete) .item. (off|from) (my|the|our)? (shopping list|shopping|groceries|grocery list)", "we (don't|do not) need .item. (any more|anymore)?"]),
     (Command::Have, "have_item", true, &["(do we|have we|do i) (have|got|still have) (any|some)? .item.", "(is|are) there (any|some)? .item. (left|in the (pantry|kitchen|fridge|freezer|house))", "how much .item. (do we have|is left|have we got)", "how many .item. (do we have|are left|have we got)"]),
     (Command::List, "read_list", true, &["(what's|what is) on (my|the|our)? (shopping list|grocery list)", "read (me)? (my|the|our)? (shopping list|grocery list)", "what do (we|i) need (to buy|to get|from the (shop|shops|supermarket))", "what's on the groceries"]),
@@ -30,8 +32,8 @@ const COMMANDS: [(Command, &str, bool, &[&str]); 6] = [
     (Command::Recipe, "find_recipe", true, &["(find|search|look) (me)? (for)? (a|the|my)? recipe (for|with) .dish.", "(do we|do i) have a recipe (for|with) .dish.", "what can (we|i) (make|cook) with .dish."]),
 ];
 
-/// A question on its way. `wait`: what has to be fetched before it can be answered. `search`: the server is looking, and `found` what it has. `sent`: the change it made, and what to say when that is through.
-pub(crate) struct Ask { to: u64, what: Command, of: String, wait: BTreeSet<Topic>, trouble: Option<String>, search: Option<u64>, found: Vec<i64>, sent: Option<(u64, String)> }
+/// A question on its way. `wait`: what has to be fetched before it can be answered. `search`: the server is looking, and `found` what it has. `sent`: the changes it made that are not through yet, and what to say when all are.
+pub(crate) struct Ask { to: u64, what: Command, of: String, wait: BTreeSet<Topic>, trouble: Option<String>, search: Option<u64>, found: Vec<i64>, sent: Option<(Vec<u64>, String)> }
 
 /// "Milk", "Milk and Eggs", "Milk, Eggs and Bread"; past the most that is read aloud "and 3 more".
 fn names(all: &[String]) -> String {
@@ -72,11 +74,11 @@ impl Core {
         if self.server.is_none() { return self.cannot(to, "Open TurboPantry and connect it to your kitchen first."); }
         if self.old { return self.cannot(to, OLD); }
         let of: String = trim(with[if what == Command::Recipe { "dish" } else { "item" }].as_str().unwrap_or("")).chars().take(200).collect();
-        if of.is_empty() && !matches!(what, Command::List | Command::Soon) { return self.speak(to, false, match what { Command::Add => "What should I add?", Command::Remove => "What should I take off?", Command::Recipe => "A recipe for what?", _ => "Do you have what?" }); }
+        if of.is_empty() && !matches!(what, Command::List | Command::Soon) { return self.speak(to, false, match what { Command::Add => "What should I add?", Command::Out | Command::Low => "Out of what?", Command::Remove => "What should I take off?", Command::Recipe => "A recipe for what?", _ => "Do you have what?" }); }
         let away = self.stay().is_some();
         let wait: &[Topic] = match what {
-            Command::Add | Command::Remove | Command::List if away => &[], // that list is only on this phone
-            Command::Add => &[Topic::Items, Topic::List], Command::Remove | Command::List => &[Topic::List], Command::Recipe => &[Topic::Recipes],
+            Command::Add | Command::Out | Command::Low | Command::Remove | Command::List if away => &[], // that list is only on this phone
+            Command::Add => &[Topic::Items, Topic::List], Command::Out | Command::Low => &[Topic::Items, Topic::Kitchen, Topic::List], Command::Remove | Command::List => &[Topic::List], Command::Recipe => &[Topic::Recipes],
             Command::Have | Command::Soon => &[Topic::Items, Topic::Kitchen, Topic::List],
         };
         for t in wait { if !self.fetching(*t) { self.load(*t); } }
@@ -94,8 +96,10 @@ impl Core {
     /// A request came back with `v`: a search, or a change that went through or did not.
     pub(crate) fn came_back(&mut self, job: u64, problem: Option<&str>, v: &Value) {
         if let Some(a) = self.asks.iter_mut().find(|a| a.search == Some(job)) { a.search = None; a.found = v.as_array().into_iter().flatten().filter_map(|r| r["id"].as_i64()).collect(); if problem.is_some() { a.trouble = a.trouble.take().or(Some(AWAY.into())); } return self.ready(); }
-        let Some(i) = self.asks.iter().position(|a| a.sent.as_ref().is_some_and(|s| s.0 == job)) else { return }; let a = self.asks.remove(i);
-        match problem { None => { let s = a.sent.map(|s| s.1).unwrap_or_default(); self.speak(a.to, true, &s); } Some(p) => self.cannot(a.to, p) }
+        let Some(i) = self.asks.iter().position(|a| a.sent.as_ref().is_some_and(|s| s.0.contains(&job))) else { return };
+        if let Some(p) = problem { let to = self.asks.remove(i).to; return self.cannot(to, p); }
+        let Some((left, _)) = &mut self.asks[i].sent else { return }; left.retain(|x| *x != job); if !left.is_empty() { return; }
+        let a = self.asks.remove(i); let s = a.sent.map(|s| s.1).unwrap_or_default(); self.speak(a.to, true, &s);
     }
     /// The host has waited long enough. A question that is given up is forgotten, so that nothing happens after it was said not to.
     pub(crate) fn late(&mut self, to: u64) {
@@ -105,9 +109,9 @@ impl Core {
     }
     fn reply(&mut self, mut a: Ask) {
         let before = self.next();
-        if let (Command::Add | Command::Remove, Some(w)) = (a.what, &a.trouble) { let w = format!("{w} Nothing was changed."); return self.cannot(a.to, &w); }
+        if let (Command::Add | Command::Out | Command::Low | Command::Remove, Some(w)) = (a.what, &a.trouble) { let w = format!("{w} Nothing was changed."); return self.cannot(a.to, &w); }
         let (ok, speech) = match (a.what, &a.trouble) {
-            (Command::Add, _) => self.voice_add(&a.of), (Command::Remove, _) => self.voice_remove(&a.of),
+            (Command::Add, _) => self.voice_add(&a.of, None), (Command::Out, _) => self.voice_add(&a.of, Some(State::Out)), (Command::Low, _) => self.voice_add(&a.of, Some(State::Low)), (Command::Remove, _) => self.voice_remove(&a.of),
             (what, trouble) => {
                 let need: &[Topic] = match what { Command::List if self.stay().is_some() => &[], Command::List => &[Topic::List], Command::Recipe => &[Topic::Recipes], _ => &[Topic::Items, Topic::Kitchen] };
                 match trouble {
@@ -116,15 +120,16 @@ impl Core {
                 }
             }
         };
-        if self.next() > before { a.sent = Some((self.next(), speech)); self.asks.push(a); } else { self.speak(a.to, ok, &speech); }
+        if self.next() > before { a.sent = Some(((before + 1..=self.next()).collect(), speech)); self.asks.push(a); } else { self.speak(a.to, ok, &speech); }
     }
     fn which_list(&self) -> &'static str { if self.stay().is_some() { "your away list" } else { "the list" } }
     fn known_as(&self, name: &str) -> Option<&Item> { let k = item_key(name); if k.is_empty() { None } else { self.items.iter().find(|i| i.names().any(|n| item_key(n) == k)) } }
     /// The thing itself, or with other words what it could be.
     fn meant(&self, of: &str) -> Vec<&Item> { let w = parse_quick_add(&typed(of, &|n| self.known_as(n).is_some())).words; match self.known_as(&w) { Some(i) => vec![i], None => search_items(&self.items, &w, 4) } }
 
-    fn voice_add(&mut self, of: &str) -> (bool, String) {
-        let known = |n: &str| self.known_as(n).is_some(); let mut lines = vec![]; let (mut new, mut there, mut heard) = (vec![], vec![], vec![]);
+    /// `ran`: they said it has run out, or nearly. At home that is noted in the kitchen too, as if tapped there.
+    fn voice_add(&mut self, of: &str, ran: Option<State>) -> (bool, String) {
+        let known = |n: &str| self.known_as(n).is_some(); let mut lines = vec![]; let (mut new, mut there, mut heard) = (vec![], vec![], vec![]); let (mut marked, mut marks) = (vec![], vec![]);
         for piece in of.split(',').map(trim).filter(|p| !p.is_empty()) {
             // "milk and eggs" are two things when both are; "mac and cheese" is one
             let parts: Vec<&str> = piece.split(" and ").map(|p| trim(p.strip_prefix("and ").unwrap_or(p))).filter(|p| !p.is_empty()).collect(); let thing = |p: &&str| { let w = parse_quick_add(&typed(p, &known)).words; known(&w) || guess_category(&w) != "Other" };
@@ -132,14 +137,18 @@ impl Core {
             for p in parts {
                 let q = parse_quick_add(&typed(p, &known)); if q.words.is_empty() { continue; } let it = self.known_as(&q.words); let title = it.map_or_else(|| title_case(&q.words), Item::title);
                 let on = match self.stay() { Some(s) => s.things.iter().any(|t| t.got.is_none() && item_key(&t.name) == item_key(it.map_or(&q.words, |i| &i.name))), None => it.is_some_and(|i| self.listed(i.id)) };
+                if let (Some(s), Some(i), None) = (ran, it, self.stay()) { marked.push((i.id, s, true)); marks.push(title.clone()); }
                 if on && q.qty.is_none() { there.push(title); continue; }
                 let unit = q.unit.clone().or_else(|| q.qty.and(it?.unit.clone())); heard.push(aloud(&title, q.qty, unit.as_deref())); // the amount is said back, to show that it was understood
                 new.push(title); lines.push(match it { Some(i) => json!({ "itemId": i.id, "qty": q.qty, "unit": unit }), None => json!({ "name": q.words, "qty": q.qty, "unit": q.unit }) });
             }
         }
         let list = self.which_list(); let already = if there.is_empty() { String::new() } else { format!("{} {} already on {list}.", names(&there), is(&there)) };
-        if lines.is_empty() { return if there.is_empty() { (false, "What should I add?".into()) } else { (true, already) }; }
-        self.add_lines(lines, None, format!("{} {} on the list", names(&new), is(&new))); (true, format!("Added {} to {list}. {already}", names(&heard)))
+        if lines.is_empty() && there.is_empty() { return (false, "What should I add?".into()); }
+        let added = if lines.is_empty() { String::new() } else { self.add_lines(lines, None, format!("{} {} on the list", names(&new), is(&new))); format!("Added {} to {list}.", names(&heard)) };
+        let noted = if marks.is_empty() { String::new() } else { format!("Noted that you are {} {}.", if ran == Some(State::Out) { "out of" } else { "running low on" }, names(&marks)) };
+        self.say_states(marked, vec![], "", None, String::new());
+        (true, [added, already, noted].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" "))
     }
     fn voice_remove(&mut self, of: &str) -> (bool, String) {
         let w = parse_quick_add(&typed(of, &|n| self.known_as(n).is_some())).words; let list = self.which_list(); let key = item_key(&w);

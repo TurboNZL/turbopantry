@@ -104,10 +104,10 @@ fn a_painter_has_nothing_to_make_up() {
 /// The suite is told of every command, and each one answers once: at once, or when what it waits for came or the host gave up.
 #[test]
 fn every_voice_command_is_answered_once() {
-    let mut c = core(); let d = call(&mut c, "commands", json!({})); let all = d["commands"].as_array().unwrap(); assert_eq!(all.len(), 6); assert!(call(&mut c, "hello", json!({}))["patience"].as_u64().unwrap() < 5000);
+    let mut c = core(); let d = call(&mut c, "commands", json!({})); let all = d["commands"].as_array().unwrap(); assert_eq!(all.len(), 8); assert!(call(&mut c, "hello", json!({}))["patience"].as_u64().unwrap() < 5000);
     let spoken = |r: &Value| r["deeds"].as_array().unwrap().iter().filter(|d| d["do"] == "speak").cloned().collect::<Vec<_>>();
     for (n, k) in all.iter().enumerate() {
-        let id = k["id"].as_str().unwrap(); assert!(!k["sentences"].as_array().unwrap().is_empty()); assert_eq!(k["private"], !matches!(id, "add_item" | "remove_item"), "{id}");
+        let id = k["id"].as_str().unwrap(); assert!(!k["sentences"].as_array().unwrap().is_empty()); assert_eq!(k["private"], !matches!(id, "add_item" | "out_item" | "low_item" | "remove_item"), "{id}");
         let mut a = spoken(&call(&mut c, "voice", json!({ "to": n, "command": id, "captures": { "item": "milk", "dish": "pancakes" } }))); assert!(a.is_empty(), "{id} did not ask the server"); a.extend(spoken(&call(&mut c, "late", json!({ "to": n }))));
         assert_eq!(a.len(), 1, "{id}"); assert_eq!(a[0]["to"], n); assert!(!a[0]["speech"].as_str().unwrap().is_empty());
     }

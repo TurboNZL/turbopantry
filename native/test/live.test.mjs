@@ -201,3 +201,11 @@ test('voice: no server, no answer in time, away from home, not connected', async
   const r = new Phone(structuredClone(kept)); await r.do('start', { kept }); a = await voice(r, 'add_item', 'dragonfruit', { late: true }); assert.equal(a.final, true); assert.match(a.speech, /Nothing was changed/); await r.rest(); assert.equal(JSON.stringify(await s.sam('GET', '/api/list')), before); r.end();
   const n = new Phone(); await n.do('start', { kept: {} }); a = await voice(n, 'add_item', 'milk'); assert.equal(a.final, true); assert.match(a.speech, /connect it/); assert.equal((await voice(n, 'late_nonsense')).ok, false); n.end();
 });
+test('voice: saying something ran out puts it on the list and marks it in the kitchen', async () => {
+  const p = await phone(); for (const e of await s.sam('GET', '/api/list')) await s.sam('DELETE', `/api/list/${e.id}`); await s.sam('POST', '/api/items', { name: 'custard powder' }); await s.sam('POST', '/api/items', { name: 'golden syrup' }); const say = async (c, w) => (await voice(p, c, w)).speech;
+  assert.equal(await say('out_item', 'custard powder'), 'Added Custard Powder to the list. Noted that you are out of Custard Powder.'); assert.equal(await say('have_item', 'custard powder'), 'You are out of Custard Powder. You said so today. It is on the list.');
+  assert.equal(await say('low_item', 'golden syrup'), 'Added Golden Syrup to the list. Noted that you are running low on Golden Syrup.'); assert.match(await say('have_item', 'golden syrup'), /^You are running low on Golden Syrup\. You said so today\./);
+  assert.equal(await say('out_item', 'custard powder'), 'Custard Powder is already on the list. Noted that you are out of Custard Powder.');
+  assert.equal(await say('out_item', 'unobtainium'), 'Added Unobtainium to the list.', 'nothing to mark for a thing never heard of');
+  const names = (await s.sam('GET', '/api/list')).map((e) => e.name.toLowerCase()).sort(); assert.deepEqual(names, ['custard powder', 'golden syrup', 'unobtainium']); p.end();
+});

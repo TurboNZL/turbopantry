@@ -102,7 +102,7 @@ impl Core {
 
     // ---------- what somebody says, and what cooking says ----------
     /// `states`: item, what, and whether a person says so. Shows at once.
-    fn say_states(&mut self, states: Vec<(i64, State, bool)>, changes: Vec<(i64, f64)>, why: &str, recipe: Option<i64>, said: String) {
+    pub(crate) fn say_states(&mut self, states: Vec<(i64, State, bool)>, changes: Vec<(i64, f64)>, why: &str, recipe: Option<i64>, said: String) {
         if states.is_empty() && changes.is_empty() { return; } let mut was = vec![];
         for (id, state, person) in &states { was.push((*id, self.facts(*id).cloned())); let w = Some(Word { state: *state, why: why.into(), at: self.now }); if !self.known_of.iter().any(|k| k.item_id == *id) { self.known_of.push(Known { item_id: *id, ..Known::default() }); } let k = self.known_of.iter_mut().find(|k| k.item_id == *id).unwrap(); if *person { k.said = w; } else { k.used = w; } }
         for (id, state, person) in &states { if let Some(i) = self.items.iter_mut().find(|i| i.id == *id).filter(|_| *person) { if *state == State::Out { i.qty = 0.0; } else if i.out() { i.counted = false; i.qty = i.default_qty.max(1.0); } } }

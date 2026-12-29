@@ -37,6 +37,7 @@ import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import org.json.JSONObject
+import turbonzl.kit.underClock
 import turbonzl.kit.*
 import turbonzl.kit.Words as KitWords
 
@@ -87,7 +88,7 @@ private fun Shell(m: Model, w: JSONObject, menus: Menus, layers: Layers) {
         val under = if (layers.all.any { !it.leaving }) Modifier.clearAndSetSemantics { } else Modifier // under a sheet the page cannot be reached, by a screen reader either
         Box(Modifier.fillMaxSize().then(under).layerBackdrop(behind).wash()) {
             val room = with(density) { PaddingValues(start = 12.dp, end = 12.dp, top = top.toDp() + 6.dp, bottom = bottom.toDp() + 14.dp) }
-            AnimatedContent(place, label = "page", contentKey = { it.key }, transitionSpec = {
+            AnimatedContent(place, Modifier.underClock(), label = "page", contentKey = { it.key }, transitionSpec = {
                 val right = if (targetState.depth != initialState.depth) targetState.depth > initialState.depth else targetState.tab >= initialState.tab
                 (slideInHorizontally(spring(dampingRatio = 0.9f, stiffness = 500f)) { if (right) it / 5 else -it / 5 } + fadeIn()) togetherWith fadeOut(spring(stiffness = 1500f))
             }) { p -> m.drawn[p.key]?.let { x -> pages.SaveableStateProvider(p.key) { Page(m, x, if (p.key == key) desk else remember { Desk { _, _, _ -> } }, room) } } }
