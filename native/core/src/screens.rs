@@ -196,7 +196,7 @@ impl Core {
     pub(crate) fn missing(&self, r: &Summary) -> usize { r.item_ids.iter().filter(|i| self.item(**i).is_none_or(|x| matches!(self.status(x).state, State::Out | State::Never))).count() }
     fn tile(&self, r: &Summary) -> Part {
         let note: Vec<String> = [r.total_minutes.filter(|m| *m > 0.0).map(minutes), Some(match self.missing(r) { _ if self.stay().is_some() => String::new(), 0 if r.item_ids.is_empty() => String::new(), 0 => "probably have it all".into(), n => format!("need {n}") }).filter(|t| !t.is_empty())].into_iter().flatten().collect();
-        Tile { id: format!("recipe {}", r.id), title: r.title.clone(), note: note.join(" · "), picture: photo(self.picture(&r.image_url)), act: Some(act("recipe").of(r.id)), menu: vec![pic(Icon::FolderPlus, "Groups", act("groups").of(r.id)), pic(Icon::Trash2, "Delete", delete_recipe(r.id, &r.title)).bad()] }.into()
+        Tile { id: format!("recipe {}", r.id), title: r.title.clone(), note: note.join(" · "), picture: photo(self.picture(&r.image_url)), badge: String::new(), mark: Mark::default(), share: None, by: None, act: Some(act("recipe").of(r.id)), menu: vec![pic(Icon::FolderPlus, "Groups", act("groups").of(r.id)), pic(Icon::Trash2, "Delete", delete_recipe(r.id, &r.title)).bad()] }.into()
     }
     /// "4 servings", or "1½× batch" for a recipe that does not say how many it serves.
     fn servings_of(&self, r: &Dish) -> Amount {

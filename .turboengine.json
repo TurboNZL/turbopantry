@@ -1,7 +1,7 @@
 {
   "engine": {
     "repo": "TurboNZL/turboengine",
-    "ref": "b6a0cfa"
+    "ref": "668c33c"
   },
   "modules": [
     "release-pipeline",
@@ -18,7 +18,9 @@
     "device-pairing",
     "engine-sync",
     "prebuilt-release",
-    "screens"
+    "screens",
+    "egui-kit",
+    "egui-paint"
   ],
   "themes": "on",
   "moved": {},
