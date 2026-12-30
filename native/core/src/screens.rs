@@ -252,7 +252,7 @@ impl Core {
         let Some(r) = self.recipe(id) else { return Screen::default() }; let c = &self.cook; let last = r.steps.len().saturating_sub(1); let mut sections = vec![];
         if !r.ingredients.is_empty() { let mut p = vec![]; if self.settings.show_quantities { p.push(number("Making", "", self.servings_of(r))); } p.extend(self.ingredients(r)); sections.push(card(Cooking::Ingredients, "ingredients", "Ingredients", p)); }
         sections.extend(r.steps.iter().enumerate().map(|(n, x)| section(Cooking::Steps, format!("step {n}"), "", Set::Bare, vec![Part::Step { number: n + 1, spans: self.spans(r, x), done: c.done.contains(&n), now: n == c.at, act: Some(act("step").of(n)) }])));
-        Screen { title: r.title.clone(), full: true, sections, look: if c.at > 0 { format!("step {}", c.at) } else { String::new() },
+        Screen { title: r.title.clone(), full: true, sections, look: format!("step {}", c.at),
             foot: vec![button("Back", act("turn").of(-1)).when(c.at > 0).part(), quiet(format!("Step {} of {}", c.at + 1, last + 1)), if c.at < last { button("Next", act("turn").of(1)).strong() } else { button("Done", act("cooked").of(id)).strong() }.part()], ..Screen::default() }
     }
 
