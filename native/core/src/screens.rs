@@ -265,7 +265,7 @@ impl Core {
         if let Some(x) = r.steps.get(c.at) { sections.push(section(Cooking::Steps, format!("step {}", c.at), "", Set::Bare, vec![Part::Step { number: c.at + 1, spans: self.spans(r, x), done: false, now: true, act: Some(act("step").of(c.at)) }])); }
         let uses = r.steps.get(c.at).map(|x| used(r, x));
         let only = uses.as_deref().filter(|_| !c.all);
-        if !r.ingredients.is_empty() && only.is_none_or(|u| !u.is_empty()) { let mut p = vec![]; if only.is_none() && self.settings.show_quantities { p.push(number("Making", "", self.servings_of(r))); } p.extend(self.ingredients(r, only)); sections.push(card(Cooking::Ingredients, "ingredients", if only.is_none() { "All ingredients" } else { "For this step" }, p)); }
+        if !r.ingredients.is_empty() && only.is_none_or(|u| !u.is_empty()) { let mut p = vec![]; if only.is_none() && self.settings.show_quantities { p.push(number("Making", "", self.servings_of(r))); } p.extend(self.ingredients(r, only).into_iter().map(|mut x| { if let Part::Line(l) = &mut x { l.value.clear(); } x })); sections.push(card(Cooking::Ingredients, "ingredients", if only.is_none() { "All ingredients" } else { "For this step" }, p)); }
         let tools = if r.ingredients.is_empty() { vec![] } else { vec![key(Icon::ListChecks, "All ingredients", act("allIngredients")).lit(c.all).named(Cooking::All)] };
         Screen { title: r.title.clone(), full: true, sections, tools, look: format!("step {}", c.at),
             foot: vec![button("Back", act("turn").of(-1)).when(c.at > 0).part(), quiet(format!("Step {} of {}", c.at + 1, last + 1)), if c.at < last { button("Next", act("turn").of(1)).strong() } else { button("Done", act("cooked").of(id)).strong() }.part()], ..Screen::default() }
