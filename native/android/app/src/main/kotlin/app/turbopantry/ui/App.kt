@@ -111,7 +111,7 @@ private fun Shell(m: Model, w: JSONObject, menus: Menus, layers: Layers) {
                 w.optJSONArray("running").objects().let { all -> if (all.isNotEmpty() && !typing) Column(inset.fillMaxWidth().bar(behind, RoundedCornerShape(minOf(look.card, 26.dp)), pane = 2).padding(horizontal = 4.dp)) { for (l in all) key(l.text("id")) { LineRow(l, desk, null) } } }
                 val foot = s.optJSONArray("foot").objects()
                 if (foot.isNotEmpty() && !typing) Row(inset.fillMaxWidth().bar(behind, RoundedCornerShape(if (look.glass) 32.dp else minOf(look.card, 26.dp)), pane = 2).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { FootOf(foot, desk) { rest() } }
-                key(key) { Aside(s, desk); Box(inset) { Column { FindBar(s, desk, behind, ::rest) } } }
+                key(key) { Aside(s, desk, inset.bar(behind, RoundedCornerShape(if (look.glass) 28.dp else minOf(look.card, 26.dp)), pane = 2)); Box(inset) { Column { FindBar(s, desk, behind, ::rest) } } }
                 // with the keyboard up, what is being typed gets the room
                 if (tabs.isNotEmpty() && !typing && !full) Box(Modifier.padding(horizontal = sides)) { Dock(tabs.map { DockItem(icon(it.text("icon")) ?: R.drawable.ic_l_check, it.text("label"), it.text("count").toIntOrNull() ?: 0) }, at.coerceAtLeast(0), behind) { i -> m.use(json("act" to "tab"), tabs[i].text("id"), emptyMap()) } }
             }
@@ -146,7 +146,7 @@ private fun FindBar(s: JSONObject, desk: Desk, behind: LayerBackdrop, rest: () -
 }
 /** What the layout puts to the side: on a phone, one line of small buttons above the box. */
 @Composable
-private fun Aside(s: JSONObject, desk: Desk) {
+private fun Aside(s: JSONObject, desk: Desk, ground: Modifier) {
     val buttons = s.optJSONArray("sections").objects().filter { it.text("area") == "side" }.flatMap { it.optJSONArray("parts").objects() }.flatMap { it.optJSONArray("buttons").objects() }
-    if (buttons.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (b in buttons) Chip(b.text("label"), false, leading = { Glyph(R.drawable.ic_l_plus, null, Modifier.size(16.dp)) }) { b.act()?.let { desk.use(it) } } }
+    if (buttons.isNotEmpty()) Row(ground.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (b in buttons) Chip(b.text("label"), false, leading = { Glyph(R.drawable.ic_l_plus, null, Modifier.size(16.dp)) }) { b.act()?.let { desk.use(it) } } }
 }
