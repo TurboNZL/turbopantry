@@ -10,6 +10,11 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.abs
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -86,7 +91,9 @@ private fun Shell(m: Model, w: JSONObject, menus: Menus, layers: Layers) {
         // clearing the focus would only give it to the first field on the screen: it goes here instead
         Box(Modifier.size(0.dp).focusRequester(nowhere).focusable())
         val under = if (layers.all.any { !it.leaving }) Modifier.clearAndSetSemantics { } else Modifier // under a sheet the page cannot be reached, by a screen reader either
-        Box(Modifier.fillMaxSize().then(under).layerBackdrop(behind).wash()) {
+        val turns = if (full) s.optJSONArray("foot").objects().flatMap { it.optJSONArray("buttons").objects() }.filter { it.optBoolean("enabled") && it.optJSONObject("act")?.text("act") == "turn" }.map { it.getJSONObject("act") } else emptyList()
+        val swiped by rememberUpdatedState(turns); val far = with(density) { 70.dp.toPx() }
+        Box(Modifier.fillMaxSize().then(under).then(if (full) Modifier.pointerInput(desk) { var by = 0f; detectHorizontalDragGestures(onDragStart = { by = 0f }, onDragEnd = { if (abs(by) > far) swiped.firstOrNull { (it.optInt("of") > 0) == (by < 0) }?.let { desk.use(it) } }) { _, d -> by += d } } else Modifier).layerBackdrop(behind).wash()) {
             val room = with(density) { PaddingValues(start = 12.dp, end = 12.dp, top = top.toDp() + 6.dp, bottom = bottom.toDp() + 14.dp) }
             AnimatedContent(place, Modifier.underClock(), label = "page", contentKey = { it.key }, transitionSpec = {
                 val right = if (targetState.depth != initialState.depth) targetState.depth > initialState.depth else targetState.tab >= initialState.tab
@@ -104,6 +111,7 @@ private fun Shell(m: Model, w: JSONObject, menus: Menus, layers: Layers) {
                 w.optJSONArray("running").objects().let { all -> if (all.isNotEmpty() && !typing) Column(inset.fillMaxWidth().bar(behind, RoundedCornerShape(minOf(look.card, 26.dp)), pane = 2).padding(horizontal = 4.dp)) { for (l in all) key(l.text("id")) { LineRow(l, desk, null) } } }
                 val foot = s.optJSONArray("foot").objects()
                 if (foot.isNotEmpty() && !typing) Row(inset.fillMaxWidth().bar(behind, RoundedCornerShape(if (look.glass) 32.dp else minOf(look.card, 26.dp)), pane = 2).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { FootOf(foot, desk) { rest() } }
+                key(key) { Aside(s, desk); Box(inset) { Column { FindBar(s, desk, behind, ::rest) } } }
                 // with the keyboard up, what is being typed gets the room
                 if (tabs.isNotEmpty() && !typing && !full) Box(Modifier.padding(horizontal = sides)) { Dock(tabs.map { DockItem(icon(it.text("icon")) ?: R.drawable.ic_l_check, it.text("label"), it.text("count").toIntOrNull() ?: 0) }, at.coerceAtLeast(0), behind) { i -> m.use(json("act" to "tab"), tabs[i].text("id"), emptyMap()) } }
             }
@@ -117,16 +125,28 @@ private data class Place(val key: String, val depth: Int, val tab: Int)
 
 @Composable
 private fun TopBar(s: JSONObject, desk: Desk, behind: LayerBackdrop, rest: () -> Unit) {
-    val p = LocalPalette.current; val l = LocalLook.current; val apart = l.glass || l.expressive; val find = s.optJSONObject("find"); val back = s.act("back"); val tools = s.optJSONArray("tools").objects(); val high = if (apart) 50.dp else 44.dp
+    val p = LocalPalette.current; val l = LocalLook.current; val apart = l.glass || l.expressive; val back = s.act("back"); val tools = if (s.optJSONObject("find") == null) s.optJSONArray("tools").objects() else emptyList(); val high = if (apart) 50.dp else 44.dp
     val keys = @Composable { for (k in tools) KeyOf(k, desk, high) }
-    if (find != null) {
-        val turn = find.optInt("turn"); var text by remember(turn) { val t = find.text("text"); mutableStateOf(TextFieldValue(t, TextRange(t.length))) }; val live = find.getJSONObject("live")
-        // the emblem fills only the middle of its drawing
-        SearchBar(text, { val was = text.text; text = it; if (it.text != was) desk.use(live, it.text) }, find.text("hint"), find.text("clear"), behind, onFocus = {}, onSearch = { rest(); desk.use(find.getJSONObject("enter")) }, onClear = {}, emblem = { Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.requiredSize(64.dp)) }) { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { keys() } }
-    } else if (back != null) Row(Modifier.fillMaxWidth().then(if (apart) Modifier.padding(vertical = 3.dp) else Modifier.bar(behind).padding(6.dp)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (back != null) Row(Modifier.fillMaxWidth().then(if (apart) Modifier.padding(vertical = 3.dp) else Modifier.bar(behind).padding(6.dp)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         IconKey(R.drawable.ic_l_arrow_left, LocalWords.current.back, size = high) { rest(); desk.use(back) }
         val box = when { l.glass -> Modifier.height(high).glass(behind, 100.dp); l.expressive -> Modifier.height(high).clip(RoundedCornerShape(100.dp)).background(p.ex.s2); else -> Modifier.height(high) }
         if (s.text("title").isEmpty()) Spacer(Modifier.weight(1f)) else Row(Modifier.weight(1f).then(box).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) { Text(s.text("title"), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         keys()
     }
+}
+
+/** The box to type in, under the thumb. The page's own keys ride with it. */
+@Composable
+private fun FindBar(s: JSONObject, desk: Desk, behind: LayerBackdrop, rest: () -> Unit) {
+    val find = s.optJSONObject("find") ?: return; val l = LocalLook.current; val tools = s.optJSONArray("tools").objects(); val high = if (l.glass || l.expressive) 50.dp else 44.dp
+    val keys = @Composable { for (k in tools) KeyOf(k, desk, high) }
+        val turn = find.optInt("turn"); var text by remember(turn) { val t = find.text("text"); mutableStateOf(TextFieldValue(t, TextRange(t.length))) }; val live = find.getJSONObject("live")
+        // the emblem fills only the middle of its drawing
+        SearchBar(text, { val was = text.text; text = it; if (it.text != was) desk.use(live, it.text) }, find.text("hint"), find.text("clear"), behind, onFocus = {}, onSearch = { rest(); desk.use(find.getJSONObject("enter")) }, onClear = {}, emblem = { Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.requiredSize(64.dp)) }) { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { keys() } }
+}
+/** What the layout puts to the side: on a phone, one line of small buttons above the box. */
+@Composable
+private fun Aside(s: JSONObject, desk: Desk) {
+    val buttons = s.optJSONArray("sections").objects().filter { it.text("area") == "side" }.flatMap { it.optJSONArray("parts").objects() }.flatMap { it.optJSONArray("buttons").objects() }
+    if (buttons.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (b in buttons) Chip(b.text("label"), false, leading = { Glyph(R.drawable.ic_l_plus, null, Modifier.size(16.dp)) }) { b.act()?.let { desk.use(it) } } }
 }

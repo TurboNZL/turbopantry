@@ -4,6 +4,11 @@
 // Kinds.kt have no else on purpose: a part the core has and this cannot draw does not compile.
 package app.turbopantry.ui
 
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -79,6 +84,7 @@ fun Page(m: Model, s: JSONObject, desk: Desk, room: PaddingValues) {
                 LaunchedEffect(nth, along.maxValue) { if (along.maxValue in 1..<Int.MAX_VALUE && pages.size > 1) along.animateScrollTo(along.maxValue * nth.coerceAtLeast(0) / (pages.size - 1)) } // the chosen one is in sight
                 Row(Modifier.horizontalScroll(along), horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (o in pages) Chip(o.text("label"), o.text("id") == at) { within?.act("go")?.let { desk.use(it, o.text("id")) } } } }
             for ((i, x) in s.optJSONArray("sections").objects().withIndex()) {
+                if (x.text("area") == "side") continue
                 val id = "$at ${x.text("id").ifEmpty { "$i" }}"; val title = x.text("title"); val parts = x.optJSONArray("parts").objects(); places[x.text("id")] = n
                 fun head() { if (title.isNotEmpty()) whole("$id title", 14.dp) { Text(title, Modifier.padding(start = 6.dp, bottom = 5.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = LocalPalette.current.muted) } }
                 when (SetKind.valueOf(x.text("set"))) {
@@ -202,7 +208,11 @@ fun LineRow(l: JSONObject, desk: Desk, edge: Edge?) {
     val faded by animateFloatAsState(if (l.optBoolean("dim")) 0.5f else 1f, label = "dim")
     val struck = if (ticked == true) TextDecoration.LineThrough else null
     val hold: (() -> Unit)? = if (menu == null) null else ({ haptic.performHapticFeedback(HapticFeedbackType.LongPress); menus.open = MenuSpec(Rect(corner + finger.at, drop), items(menu, desk), l.text("title")) })
-    Row(Modifier.fillMaxWidth().onGloballyPositioned { corner = it.positionInRoot() }.follow(finger).then(if (edge != null) Modifier.squeeze(source, 0.985f).card(shape) else Modifier).clip(shape)
+    val away = menu.objects().firstOrNull { it.optBoolean("bad") }?.getJSONObject("act")
+    var shift by remember(l.text("id")) { mutableFloatStateOf(0f) }; var wide by remember { mutableIntStateOf(1) }; val drag = rememberDraggableState { shift = (shift + it).coerceIn(-wide.toFloat(), 0f) }
+    Box(Modifier.fillMaxWidth().onSizeChanged { wide = it.width }.then(if (away != null) Modifier.draggable(drag, Orientation.Horizontal, onDragStopped = { if (shift < -wide * 0.35f) { haptic.performHapticFeedback(HapticFeedbackType.Confirm); desk.use(away) }; animate(shift, 0f) { v, _ -> shift = v } }) else Modifier)) {
+    if (shift < 0f) Box(Modifier.matchParentSize().clip(shape).background(p.bad).padding(end = 18.dp), contentAlignment = Alignment.CenterEnd) { Glyph(R.drawable.ic_l_trash_2, null, Modifier.size(20.dp), p.bg) }
+    Row(Modifier.fillMaxWidth().graphicsLayer { translationX = shift }.onGloballyPositioned { corner = it.positionInRoot() }.follow(finger).then(if (edge != null) Modifier.squeeze(source, 0.985f).card(shape) else Modifier).clip(shape)
         .then(if (act != null || hold != null) Modifier.combinedClickable(source, LocalIndication.current, onLongClick = hold, onClick = { if (act != null) { if (ticked == false) haptic.performHapticFeedback(HapticFeedbackType.Confirm); desk.use(act) } }) else Modifier)
         .heightIn(min = if (edge != null) 52.dp else 46.dp).padding(start = if (edge != null) 14.dp else 2.dp, end = 4.dp, top = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         if (ticked != null) { val state = LocalSaid.current.let { if (ticked) it.ticked else it.notTicked }; Box(Modifier.semantics { stateDescription = state }) { Mark(ticked) }; Spacer(Modifier.width(12.dp)) }
@@ -217,6 +227,8 @@ fun LineRow(l: JSONObject, desk: Desk, edge: Edge?) {
         }
         if (value.isNotEmpty()) Text(value, Modifier.padding(horizontal = 10.dp), style = t.labelLarge, color = if (l.text("mark") == MarkKind.accent.name) p.accent else p.muted, maxLines = 1)
         l.optJSONObject("amount")?.let { AmountOf(it, desk) }; for (k in l.optJSONArray("keys").objects()) KeyOf(k, desk, bare = true)
+        for (b in l.optJSONArray("buttons").objects()) Press(b, desk, Modifier.padding(start = 6.dp))
+    }
     }
 }
 

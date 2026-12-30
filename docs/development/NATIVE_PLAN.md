@@ -214,3 +214,6 @@ Each has a safe answer that is used until the owner says otherwise.
 | Two apps to look after | The old one gets fixes only |
 | The kit's glass buttons and menus are being reworked | The app uses the kit's parts and never copies them |
 | A small feature is lost on the way | The checklist, and the walk beside the old app |
+
+## The simpler take (2026-12-30)
+The user approved all three: on the shop page the box to type in is at the bottom, with what is probably needed above it, and a swipe to the left takes a line off; cooking shows one step with only what it uses (a key shows everything), turned by Back/Next or a swipe; the kitchen shows what is out or running low, and the rest is found by typing. Settings is a place in the dock (the owner of the apps' look decided: in every app). The box at the bottom and the swipes are in the Android painter; the browser try-out, on the engine's painter, keeps the box at the top and takes a line off with its menu.

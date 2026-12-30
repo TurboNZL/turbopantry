@@ -122,3 +122,12 @@ fn the_painters_names_are_up_to_date() {
     if std::env::var("WRITE").is_ok() { std::fs::write(path, &want).unwrap(); }
     assert_eq!(std::fs::read_to_string(path).unwrap_or_default(), want, "run: WRITE=1 cargo test -p pantry-core --test screens");
 }
+/// Three everyday jobs with little on the screen: settings in the dock, a line that can be swiped away, a kitchen that shows what needs you, one step at the stove.
+#[test]
+fn the_simpler_take() {
+    let mut c = core(); let s = call(&mut c, "screen", json!({})); assert_eq!(s["tabs"].as_array().unwrap().len(), 4); assert!(s["screen"]["tools"].is_null(), "no gear beside the box");
+    assert!(s.to_string().contains("\"removeLine\""));
+    act(&mut c, "tab", Value::Null, json!("settings")); let s = call(&mut c, "screen", json!({})); assert_eq!((s["tab"].as_str(), s["screen"]["title"].as_str(), s["screen"]["back"].is_null()), (Some("settings"), Some("Settings"), true));
+    act(&mut c, "tab", Value::Null, json!("kitchen")); let s = call(&mut c, "screen", json!({})); for x in s["screen"]["sections"].as_array().unwrap() { assert!(["Out", "Running low", ""].contains(&x["title"].as_str().unwrap()), "{x}"); }
+    act(&mut c, "tab", Value::Null, json!("cook")); act(&mut c, "recipe", json!(7), Value::Null); act(&mut c, "cook", json!(7), Value::Null); let s = call(&mut c, "screen", json!({})); let parts: Vec<&Value> = s["screen"]["sections"].as_array().unwrap().iter().flat_map(|x| x["parts"].as_array().unwrap()).collect(); assert_eq!(parts.iter().filter(|p| p["part"] == "step").count(), 1, "one step at a time");
+}

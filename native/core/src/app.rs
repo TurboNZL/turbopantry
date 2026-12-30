@@ -66,7 +66,7 @@ pub(crate) struct Shut { pub why: String, pub fix: &'static str, pub help: Act, 
 struct Job { topics: Vec<Topic>, load: bool, back: Back, then: Then }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Place { Recipe(i64), Cook(i64), Import, Edit(Option<i64>), Settings }
+pub(crate) enum Place { Recipe(i64), Cook(i64), Import, Edit(Option<i64>) }
 /// One line of a recipe on its way to the list. `moved`: the person put it on the other side.
 #[derive(Clone, Debug)]
 pub(crate) struct Line { pub item: Option<i64>, pub name: String, pub why: String, pub need: bool, pub qty: Option<f64>, pub unit: Option<String>, pub sure: bool, pub moved: bool }
@@ -80,7 +80,7 @@ pub(crate) struct Timer { pub id: u64, pub label: String, pub ends: Option<f64>,
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Draft { pub recipe: Recipe, pub choices: Vec<Choice>, pub warnings: Vec<String>, pub alternative: Option<Alternative>, pub picture: Option<String> }
 #[derive(Default)]
-pub(crate) struct Cook { pub at: usize, pub done: BTreeSet<usize> }
+pub(crate) struct Cook { pub at: usize, pub done: BTreeSet<usize>, pub all: bool }
 
 #[derive(Default)]
 pub struct Core {
@@ -270,7 +270,7 @@ impl Core {
     pub(crate) fn recipe(&self, id: i64) -> Option<&Recipe> { self.opened.iter().find(|r| r.id == id) }
     /// How many times the recipe is made: by its servings, or in batches when it does not say.
     pub(crate) fn factor(&self, r: &Recipe) -> f64 { let base = r.servings.filter(|s| *s > 0.0).unwrap_or(1.0); self.servings.get(&r.id).map(|s| s / base).unwrap_or(1.0) }
-    pub(crate) fn tab(&self) -> &str { if self.stack.contains(&Place::Settings) { "settings" } else if self.tab.is_empty() { "shop" } else { &self.tab } }
+    pub(crate) fn tab(&self) -> &str { if self.tab.is_empty() { "shop" } else { &self.tab } }
     pub(crate) fn typed(&self) -> &str { let k = self.find_key(); self.find.get(&k).map(|f| trim(&f.0)).unwrap_or("") }
     pub(crate) fn find_key(&self) -> String { if self.tab() == "settings" { format!("settings {}", self.page) } else { self.tab().into() } }
     pub(crate) fn set_find(&mut self, t: &str) { let k = self.find_key(); let f = self.find.entry(k).or_default(); f.0 = t.into(); f.1 += 1; }
@@ -437,8 +437,8 @@ impl Core {
         let id = of.as_i64().unwrap_or(0); let word = value.as_str().unwrap_or(""); let field = |k: &str| trim(fields[k].as_str().unwrap_or("")).to_string();
         match name {
             // ---- the window
-            "tab" => { let same = self.tab() == word; self.close(); self.stack.clear(); self.left(); self.set_find(""); self.spot = None; self.trading = false; if !same { self.tab = word.into(); self.set_find(""); } }
-            "settings" => { self.close(); self.stack.push(Place::Settings); self.page_opened(); }
+            "tab" => { let same = self.tab() == word; self.close(); self.stack.clear(); self.left(); self.set_find(""); self.spot = None; self.trading = false; if !same { self.tab = word.into(); self.set_find(""); } if self.tab == "settings" { self.page_opened(); } }
+            "settings" => { self.close(); self.stack.clear(); self.left(); self.tab = "settings".into(); self.page_opened(); }
             "back" => self.back(),
             "close" => self.close(),
             "find" => { let k = self.find_key(); self.find.entry(k).or_default().0 = word.into(); if self.tab() == "cook" { self.search(); } }
@@ -462,6 +462,7 @@ impl Core {
             "amounts" => { if word == "off" { self.settings.show_quantities = false; } else { self.settings.show_quantities = true; self.settings.unit_mode = UnitMode::ALL.iter().find(|m| m.1 == word).map(|m| m.0).unwrap_or_default(); } self.keep_settings(); }
             "tick" => { let k = (of[0].as_i64().unwrap_or(0), of[1].as_u64().unwrap_or(0) as usize); if !self.ticked.remove(&k) { self.ticked.insert(k); } }
             "cook" => { if self.recipe(id).is_some() { self.cook = Cook::default(); self.stack.push(Place::Cook(id)); } }
+            "allIngredients" => self.cook.all = !self.cook.all,
             "step" => { let n = id.max(0) as usize; self.cook.at = n; if !self.cook.done.remove(&n) { self.cook.done.insert(n); } }
             "turn" => { let last = match self.stack.last() { Some(Place::Cook(r)) => self.recipe(*r).map_or(0, |r| r.steps.len().saturating_sub(1)), _ => 0 }; let c = &mut self.cook; if id > 0 && c.at < last { c.done.insert(c.at); c.at += 1; } else if id < 0 && c.at > 0 { c.at -= 1; c.done.remove(&c.at); } }
             // ---- groups of recipes

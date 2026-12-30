@@ -4,12 +4,12 @@ use turbo_screens::{pages, Area::*, Layout, PageName, Screen, Where::{self, *}};
 
 pages! {
     /// The list, the shop's map, and the list of somebody who is away.
-    Shop { Settings, WhereAreYou, ShowMap, Trouble, Busy, Offers, Away, AwayList, AwayBought, Soon, Map, Trade, Part, WrongPlace, List, Often, Bring, Empty, Trolley }
+    Shop { WhereAreYou, ShowMap, Trouble, Busy, Offers, Away, AwayList, AwayBought, Soon, Map, Trade, Part, WrongPlace, List, Often, Bring, Empty, Trolley }
     Kitchen { TurnMap, ShowMap, Trouble, Busy, Still, Map, Place, NoPlace, Things, Empty }
     Cook { Add, Trouble, Busy, Groups, Recipes, Empty }
     Recipe { More, Trouble, Busy, About, Ingredients, Method, Notes }
     /// At the stove.
-    Cooking { Ingredients, Steps }
+    Cooking { All, Ingredients, Steps }
     /// Importing, writing and changing a recipe.
     Write { Wrong, Busy, From, Paste, Warnings, Instead, About, Ingredients, Method, Rest, Links }
     Settings { Look, Timers, Items, Duplicates, Stores, NewStore, Trouble, Server, Notifications, Devices, Empty }
@@ -19,11 +19,11 @@ pages! {
 
 /// One above the other, as a thumb scrolls.
 pub const PHONE: &[Layout] = &[
-    Layout { page: "Shop", put: &[(Bar, &["Settings"]), (Title, &["WhereAreYou", "ShowMap"]), (Main, &["Trouble", "Busy", "Offers", "Away", "AwayList", "Soon", "Map", "Trade", "Part", "WrongPlace", "List", "Often", "Bring", "Empty", "Trolley", "AwayBought"])], not: &[] },
+    Layout { page: "Shop", put: &[(Title, &["WhereAreYou", "ShowMap"]), (Side, &["Soon"]), (Main, &["Trouble", "Busy", "Offers", "Away", "AwayList", "Map", "Trade", "Part", "WrongPlace", "List", "Often", "Bring", "Empty", "Trolley", "AwayBought"])], not: &[] },
     Layout { page: "Kitchen", put: &[(Title, &["TurnMap", "ShowMap"]), (Main, &["Trouble", "Busy", "Still", "Map", "Place", "NoPlace", "Things", "Empty"])], not: &[] },
     Layout { page: "Cook", put: &[(Bar, &["Add"]), (Main, &["Trouble", "Busy", "Groups", "Recipes", "Empty"])], not: &[] },
     Layout { page: "Recipe", put: &[(Bar, &["More"]), (Main, &["Trouble", "Busy", "About", "Ingredients", "Method", "Notes"])], not: &[] },
-    Layout { page: "Cooking", put: &[(Main, &["Ingredients", "Steps"])], not: &[] },
+    Layout { page: "Cooking", put: &[(Bar, &["All"]), (Main, &["Steps", "Ingredients"])], not: &[] },
     Layout { page: "Write", put: &[(Main, &["Wrong", "Busy", "From", "Paste", "Warnings", "Instead", "About", "Ingredients", "Method", "Rest", "Links"])], not: &[] },
     Layout { page: "Settings", put: &[(Main, &["Trouble", "Look", "Timers", "Items", "Duplicates", "Stores", "NewStore", "Server", "Notifications", "Devices", "Empty"])], not: &[] },
     Layout { page: "Outdated", put: &[(Main, &["Why", "How"])], not: &[] },
@@ -31,7 +31,7 @@ pub const PHONE: &[Layout] = &[
 
 /// Everything TurboPantry can do, on any platform. What is missing here is on the web page only.
 pub const FEATURES: &[(&str, Where)] = &[
-    ("settings", On("Shop", "Settings")), ("choosing the shop, and going away", On("Shop", "WhereAreYou")), ("adding by typing, with an amount", On("Shop", "Offers")),
+    ("choosing the shop, and going away", On("Shop", "WhereAreYou")), ("adding by typing, with an amount", On("Shop", "Offers")),
     ("the list, in the order of the shop", On("Shop", "List")), ("what was picked up", On("Shop", "Trolley")), ("what is probably needed soon", On("Shop", "Soon")),
     ("a first list from what many buy", On("Shop", "Often")), ("a first list from elsewhere", On("Shop", "Bring")), ("a map of the shop that draws itself", On("Shop", "Map")), ("opening the shop's map", On("Shop", "ShowMap")),
     ("what to get in one part of the shop", On("Shop", "Part")), ("saying that a part is in the wrong place", On("Shop", "WrongPlace")), ("trading the places of two parts", On("Shop", "Trade")),
@@ -40,7 +40,7 @@ pub const FEATURES: &[(&str, Where)] = &[
     ("turning the 3D kitchen", On("Kitchen", "TurnMap")), ("what is in a cupboard", On("Kitchen", "Place")), ("what has no place yet", On("Kitchen", "NoPlace")),
     ("recipes, those that can be cooked now first", On("Cook", "Recipes")), ("groups of recipes", On("Cook", "Groups")), ("adding a recipe", On("Cook", "Add")),
     ("a recipe", On("Recipe", "About")), ("ingredients, scaled and in metric", On("Recipe", "Ingredients")), ("a method that starts timers", On("Recipe", "Method")), ("notes on a recipe", On("Recipe", "Notes")), ("changing, grouping and deleting a recipe", On("Recipe", "More")),
-    ("cooking step by step", On("Cooking", "Steps")), ("ingredients at the stove", On("Cooking", "Ingredients")),
+    ("cooking step by step", On("Cooking", "Steps")), ("ingredients at the stove", On("Cooking", "Ingredients")), ("every ingredient at the stove", On("Cooking", "All")),
     ("importing from a link", On("Write", "From")), ("importing from text", On("Write", "Paste")), ("what an import was not sure of", On("Write", "Warnings")), ("another source for the same recipe", On("Write", "Instead")),
     ("a recipe's title, photo and times", On("Write", "About")), ("writing ingredients", On("Write", "Ingredients")), ("writing the method", On("Write", "Method")), ("notes, tags and source", On("Write", "Rest")), ("linking ingredients to the pantry", On("Write", "Links")),
     ("styles and colours", On("Settings", "Look")), ("the sound of a timer", On("Settings", "Timers")), ("everything about an item", On("Settings", "Items")), ("merging duplicates", On("Settings", "Duplicates")), ("shops and their order", On("Settings", "Stores")), ("adding a shop", On("Settings", "NewStore")),

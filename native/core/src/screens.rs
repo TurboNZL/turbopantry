@@ -15,7 +15,7 @@ use crate::words::{clock, minutes, spoken};
 use serde_json::{json, Value};
 use turbo_screens::*;
 
-const TABS: &[(&str, &str, Icon)] = &[("shop", "Shop", Icon::ShoppingCart), ("cook", "Cook", Icon::ChefHat), ("kitchen", "Kitchen", Icon::Refrigerator)];
+const TABS: &[(&str, &str, Icon)] = &[("shop", "Shop", Icon::ShoppingCart), ("cook", "Cook", Icon::ChefHat), ("kitchen", "Kitchen", Icon::Refrigerator), ("settings", "Settings", Icon::Settings)];
 /// What a first list usually starts with.
 const OFTEN: &[&str] = &["Milk", "Bread", "Eggs", "Bananas", "Butter", "Cheese", "Coffee", "Pasta", "Toilet Paper"];
 const PAGES: &[(&str, &str)] = &[("look", "Appearance"), ("items", "Items"), ("duplicates", "Duplicates"), ("stores", "Stores"), ("server", "Server")];
@@ -38,6 +38,11 @@ fn bare(name: impl PageName, id: &str, parts: Vec<Part>) -> Section { section(na
 fn card(name: impl PageName, id: &str, title: &str, parts: Vec<Part>) -> Section { section(name, id, title, Set::Card, parts) }
 fn mark(s: State) -> Mark { match s { State::Have => Mark::Good, State::Low => Mark::Warn, State::Out => Mark::Bad, _ => Mark::None } }
 fn held(i: &Item) -> String { if i.out() { "out".into() } else { format_stock(i.qty, i.unit()) } }
+/// Which ingredients a step is about: those whose name stands in it, whole ("brown sugar" is not also "sugar").
+fn used(r: &Dish, step: &str) -> Vec<usize> {
+    let names: Vec<&str> = r.ingredients.iter().map(|i| i.name.as_str()).collect(); let said: Vec<String> = highlight_step(step, &names, false, 1.0).into_iter().filter(|s| s.bold).map(|s| s.text).collect();
+    r.ingredients.iter().enumerate().filter(|(_, i)| said.iter().any(|w| matches!(highlight_step(w, &[i.name.as_str()], false, 1.0).as_slice(), [s] if s.bold))).map(|x| x.0).collect()
+}
 /// "probably · bought 3 days ago"
 fn because(s: &Status) -> String { match (s.guess && !matches!(s.state, State::Unsure), s.why.is_empty()) { (true, true) => "probably".into(), (true, false) => format!("probably · {}", s.why), _ => s.why.clone() } }
 
@@ -53,7 +58,7 @@ impl Core {
             Some(Place::Cook(id)) => (Cooking::PAGE, format!("cook {id}"), self.cooking(*id)),
             Some(Place::Import) => (Write::PAGE, format!("import {}", self.drafts * u64::from(self.draft.is_some())), self.form_page("Import a recipe")),
             Some(Place::Edit(r)) => (Write::PAGE, format!("edit {}", self.drafts), self.form_page(if r.is_some() { "Edit recipe" } else { "New recipe" })),
-            Some(Place::Settings) => (Settings::PAGE, "settings".into(), self.settings_page()),
+            None if tab == "settings" => (Settings::PAGE, "settings".into(), self.settings_page()),
             _ if self.old => (Outdated::PAGE, "old".into(), self.outdated()),
             None => { let (page, s) = match tab { "cook" => (Cook::PAGE, self.recipes_page()), "kitchen" => (Kitchen::PAGE, self.kitchen()), _ => (Shop::PAGE, self.shopping()) }; (page, tab.into(), s) }
         };
@@ -61,7 +66,7 @@ impl Core {
         if place.is_some() && !out { screen.back = Some(act("back")); }
         screen.sheet = self.sheet.as_ref().and_then(|s| self.sheet_of(s));
         (page, Window {
-            key, depth: self.stack.len(), tab: if out { String::new() } else if tab == "settings" { if self.tab.is_empty() { "shop".into() } else { self.tab.clone() } } else { tab.into() },
+            key, depth: self.stack.len(), tab: if out { String::new() } else { tab.into() },
             tabs: if !out { TABS.iter().map(|(id, l, i)| Tab { id: (*id).into(), label: (*l).into(), icon: *i, count: if *id == "shop" && open > 0 { open.to_string() } else { String::new() } }).collect() } else { vec![] },
             screen, running: self.timers.iter().map(|t| self.timer(t)).collect(), again: self.wait(),
         })
@@ -80,7 +85,7 @@ impl Core {
 
     // ---------- shop ----------
     fn shopping(&self) -> Screen {
-        let typed = self.typed(); let gear = key(Icon::Settings, "Settings", act("settings")).named(Shop::Settings); let mut s = Screen { title: "Shop".into(), find: self.find_box("Milk, 750 g chicken…"), tools: vec![gear], ..Screen::default() };
+        let typed = self.typed(); let mut s = Screen { title: "Shop".into(), find: self.find_box("Milk, 750 g chicken…"), ..Screen::default() };
         if !typed.is_empty() { s.sections = vec![section(Shop::Offers, "offers", "", Set::Lines, self.offers())]; return s; }
         if let Some(stay) = self.stay() { self.away_page(&mut s, stay); return s; }
         s.sections = self.state(Topic::List, Shop::Trouble, Shop::Busy); let known = self.known.contains(&Topic::List) && self.known.contains(&Topic::Items);
@@ -111,7 +116,7 @@ impl Core {
         let ask = stay.ask(self.now, self.offset); let home = button("I'm home", act("imHome"));
         s.sections.push(card(Shop::Away, "away", if ask { "Are you home again?" } else { "Away from home" }, if ask { vec![quiet("Until you say so, this list stays apart from the one at home."), Part::Buttons { buttons: vec![home.strong(), button("Still away", act("stillAway"))] }] }
             else { vec![quiet(match stay.until { Some(u) => format!("Until {}. This list is only on this phone, and home does not notice it.", self.date(u)), None => "This list is only on this phone, and home does not notice it.".into() }), home.icon(Icon::House).part()] }));
-        let line = |t: &Thing| -> Part { let title = title_case(&t.name); Line { id: format!("away {}", t.id), value: t.qty.map(|q| format_stock(q, t.unit.as_deref())).unwrap_or_default(), ticked: Some(t.got.is_some()), dim: t.got.is_some(), act: Some(act("awayGot").of(t.id)), keys: vec![key(Icon::X, format!("Take off {title}"), act("awayOff").of(t.id))], title, ..Line::default() }.into() };
+        let line = |t: &Thing| -> Part { let title = title_case(&t.name); Line { id: format!("away {}", t.id), value: t.qty.map(|q| format_stock(q, t.unit.as_deref())).unwrap_or_default(), ticked: Some(t.got.is_some()), dim: t.got.is_some(), act: Some(act("awayGot").of(t.id)), keys: vec![key(Icon::X, format!("Take off {title}"), act("awayOff").of(t.id))], menu: vec![pic(Icon::Trash2, "Take off the list", act("awayOff").of(t.id)).bad()], title, ..Line::default() }.into() };
         let (got, open): (Vec<&Thing>, Vec<&Thing>) = stay.things.iter().partition(|t| t.got.is_some());
         for a in walk::areas(&walk::plan(&[], &[]).order) { let mine: Vec<Part> = open.iter().filter(|t| walk::area(&t.category) == a).map(|t| line(t)).collect(); if !mine.is_empty() { s.sections.push(section(Shop::AwayList, format!("away {a}"), a, Set::Lines, mine)); } }
         if stay.things.is_empty() { s.sections.push(bare(Shop::Empty, "none", vec![blank(Icon::ShoppingCart, "Type what you need where you are.")])); }
@@ -131,7 +136,7 @@ impl Core {
     }
     fn entry(&self, e: &Entry) -> Line {
         let title = title_case(&e.name); let on = self.in_trolley(e.id); let from = e.recipe_id.and_then(|r| self.recipes.iter().find(|x| x.id == r)).map(|r| r.title.clone());
-        Line { id: format!("entry {}", e.id), value: Core::much(e), ticked: Some(on), dim: on, note: [from, (!e.note.is_empty()).then(|| e.note.clone())].into_iter().flatten().collect::<Vec<_>>().join(" · "), act: Some(act("got").of(e.id)), keys: vec![key(Icon::Ellipsis, format!("More for {title}"), act("line").of(e.id))], title, ..Line::default() }
+        Line { id: format!("entry {}", e.id), value: Core::much(e), ticked: Some(on), dim: on, note: [from, (!e.note.is_empty()).then(|| e.note.clone())].into_iter().flatten().collect::<Vec<_>>().join(" · "), act: Some(act("got").of(e.id)), keys: vec![key(Icon::Ellipsis, format!("More for {title}"), act("line").of(e.id))], menu: vec![pic(Icon::Trash2, "Take off the list", act("removeLine").of(e.id)).bad()], title, ..Line::default() }
     }
     /// What the words typed could mean, best first.
     fn offers(&self) -> Vec<Part> {
@@ -153,15 +158,20 @@ impl Core {
         }
         // what was never bought is only told when it is asked for
         let mut any = false;
-        for (state, title) in [(State::Low, "Running low"), (State::Out, "Out"), (State::Have, "Got it"), (State::Unsure, "Not sure any more"), (State::Never, "Not bought yet")] {
-            if state == State::Never && typed.is_empty() { continue; } let mut mine: Vec<&(&Item, Status)> = all.iter().filter(|x| x.1.state == state).collect(); if mine.is_empty() { continue; } any = true;
+        for (state, title) in [(State::Out, "Out"), (State::Low, "Running low"), (State::Have, "Got it"), (State::Unsure, "Not sure any more"), (State::Never, "Not bought yet")] {
+            if typed.is_empty() && !matches!(state, State::Out | State::Low) { continue; } let mut mine: Vec<&(&Item, Status)> = all.iter().filter(|x| x.1.state == state).collect(); if mine.is_empty() { continue; } any = true;
             mine.sort_by(|a, b| sort_names(&a.0.name, &b.0.name));
-            s.sections.push(section(Kitchen::Things, title, title, Set::Lines, mine.into_iter().map(|(i, st)| self.thing(i, st)).collect()));
+            s.sections.push(section(Kitchen::Things, title, title, Set::Lines, mine.into_iter().map(|(i, st)| { let mut l = self.line_of(i, st); if typed.is_empty() && !self.listed(i.id) { l.value = String::new(); l.buttons = vec![button("Add to list", act("add").of(i.id))]; } l.into() }).collect()));
         }
-        if !any && self.known.contains(&Topic::Items) { s.sections.push(bare(Kitchen::Empty, "none", vec![blank(Icon::Refrigerator, if typed.is_empty() { "It fills itself: what you tick off while shopping shows up here." } else { "Nothing by that name." })])); }
+        if self.known.contains(&Topic::Items) {
+            let some = typed.is_empty() && all.iter().any(|x| x.1.state != State::Never);
+            if some { s.sections.push(bare(Kitchen::Empty, "rest", vec![quiet(if any { "Everything else is probably there. Type to find it." } else { "Nothing is running low. Type to find anything you have." })])); }
+            else if !any { s.sections.push(bare(Kitchen::Empty, "none", vec![blank(Icon::Refrigerator, if typed.is_empty() { "It fills itself: what you tick off while shopping shows up here." } else { "Nothing by that name." })])); }
+        }
         s
     }
-    fn thing(&self, i: &Item, st: &Status) -> Part { Line { id: format!("item {}", i.id), title: i.title(), note: if i.counted { String::new() } else { because(st) }, mark: mark(st.state), guess: st.guess, icon: i.essential.then_some(Icon::Pin), value: if self.listed(i.id) { "on the list".into() } else { self.held(i) }, act: Some(act("thing").of(i.id)), ..Line::default() }.into() }
+    fn thing(&self, i: &Item, st: &Status) -> Part { self.line_of(i, st).into() }
+    fn line_of(&self, i: &Item, st: &Status) -> Line { Line { id: format!("item {}", i.id), title: i.title(), note: if i.counted { String::new() } else { because(st) }, mark: mark(st.state), guess: st.guess, icon: i.essential.then_some(Icon::Pin), value: if self.listed(i.id) { "on the list".into() } else { self.held(i) }, act: Some(act("thing").of(i.id)), ..Line::default() } }
     /// The kitchen as it was built. A place knows what is kept in it by its name.
     fn kitchen_plan(&self, s: &mut Screen, all: &[(&Item, Status)]) {
         let same = |a: &str, b: &str| a.trim().to_lowercase() == b.trim().to_lowercase(); let known = |x: &&(&Item, Status)| x.1.state != State::Never;
@@ -203,10 +213,12 @@ impl Core {
         let known = r.servings.is_some_and(|s| s > 0.0); let n = r.servings.filter(|s| *s > 0.0).unwrap_or(1.0) * self.factor(r); let step = if known { 1.0 } else { 0.5 };
         Amount { unit: if !known { "× batch".into() } else if n == 1.0 { "serving".into() } else { "servings".into() }, ..amount(n, None, step, "servings", "servings", r.id, step) }
     }
-    fn ingredients(&self, r: &Dish) -> Vec<Part> {
+    /// All of them, or only those of `only`.
+    fn ingredients(&self, r: &Dish, only: Option<&[usize]>) -> Vec<Part> {
         let (f, mut out, mut head) = (self.factor(r), vec![], &None);
         for (n, i) in r.ingredients.iter().enumerate() {
-            if i.section != *head { head = &i.section; if let Some(h) = head { out.push(text(Tone::Title, h)); } }
+            if only.is_some_and(|o| !o.contains(&n)) { continue; }
+            if only.is_none() && i.section != *head { head = &i.section; if let Some(h) = head { out.push(text(Tone::Title, h)); } }
             let it = i.item_id.and_then(|id| self.item(id)); let on = self.ticked.contains(&(r.id, n)); let plain = i.quantity.is_none();
             out.push(Line { id: format!("line {n}"), lead: if self.settings.show_quantities { display_amount(i, f, self.settings.unit_mode, it.and_then(|x| x.grams_per_cup)).0 } else { String::new() }, title: if plain { i.raw.clone() } else { i.name.clone() }, note: if plain { String::new() } else { i.note.clone().unwrap_or_default() }, value: if self.stay().is_some() { "" } else { it.map(|x| self.status(x)).map_or("need", |s| words(&s)) }.into(), ticked: Some(on), dim: on, long: true, act: Some(act("tick").of(json!([r.id, n]))), ..Line::default() }.into());
         }
@@ -239,7 +251,7 @@ impl Core {
             if s.show_quantities { ings.push(number("Making", "", self.servings_of(r))); }
             let modes = UnitMode::ALL.iter().map(|m| (m.1, m.2)).chain([("off", "Hide amounts")]); ings.push(pick("Amounts", options(modes), if s.show_quantities { UnitMode::ALL.iter().find(|m| m.0 == s.unit_mode).unwrap().1 } else { "off" }, act("amounts")));
             let stuck = unscalable_lines(&r.ingredients); if f != 1.0 && s.show_quantities && !stuck.is_empty() { ings.push(text(Tone::Warn, format!("{} could not be read, so {} as written: {}", if stuck.len() == 1 { "The amount in this line" } else { "The amounts in these lines" }, if stuck.len() == 1 { "it stays" } else { "they stay" }, stuck.join("; ")))); }
-            ings.extend(self.ingredients(r));
+            ings.extend(self.ingredients(r, None));
         } else { ings.push(quiet("No ingredients.")); }
         let steps: Vec<Part> = if r.steps.is_empty() { vec![quiet("No method written down.")] } else { r.steps.iter().enumerate().map(|(n, x)| Part::Step { number: n + 1, spans: self.spans(r, x), done: false, now: false, act: None }).collect() };
         let mut sections = vec![bare(Recipe::About, "top", top), card(Recipe::Ingredients, "ingredients", "Ingredients", ings), card(Recipe::Method, "method", "Method", steps)]; if !r.notes.is_empty() { sections.push(card(Recipe::Notes, "notes", "Notes", vec![text(Tone::Plain, &r.notes)])); }
@@ -250,9 +262,12 @@ impl Core {
     /// The recipe for somebody at the stove: large, one step at a time, and the screen stays on.
     fn cooking(&self, id: i64) -> Screen {
         let Some(r) = self.recipe(id) else { return Screen::default() }; let c = &self.cook; let last = r.steps.len().saturating_sub(1); let mut sections = vec![];
-        if !r.ingredients.is_empty() { let mut p = vec![]; if self.settings.show_quantities { p.push(number("Making", "", self.servings_of(r))); } p.extend(self.ingredients(r)); sections.push(card(Cooking::Ingredients, "ingredients", "Ingredients", p)); }
-        sections.extend(r.steps.iter().enumerate().map(|(n, x)| section(Cooking::Steps, format!("step {n}"), "", Set::Bare, vec![Part::Step { number: n + 1, spans: self.spans(r, x), done: c.done.contains(&n), now: n == c.at, act: Some(act("step").of(n)) }])));
-        Screen { title: r.title.clone(), full: true, sections, look: format!("step {}", c.at),
+        if let Some(x) = r.steps.get(c.at) { sections.push(section(Cooking::Steps, format!("step {}", c.at), "", Set::Bare, vec![Part::Step { number: c.at + 1, spans: self.spans(r, x), done: false, now: true, act: Some(act("step").of(c.at)) }])); }
+        let uses = r.steps.get(c.at).map(|x| used(r, x));
+        let only = uses.as_deref().filter(|_| !c.all);
+        if !r.ingredients.is_empty() && only.is_none_or(|u| !u.is_empty()) { let mut p = vec![]; if only.is_none() && self.settings.show_quantities { p.push(number("Making", "", self.servings_of(r))); } p.extend(self.ingredients(r, only)); sections.push(card(Cooking::Ingredients, "ingredients", if only.is_none() { "All ingredients" } else { "For this step" }, p)); }
+        let tools = if r.ingredients.is_empty() { vec![] } else { vec![key(Icon::ListChecks, "All ingredients", act("allIngredients")).lit(c.all).named(Cooking::All)] };
+        Screen { title: r.title.clone(), full: true, sections, tools, look: format!("step {}", c.at),
             foot: vec![button("Back", act("turn").of(-1)).when(c.at > 0).part(), quiet(format!("Step {} of {}", c.at + 1, last + 1)), if c.at < last { button("Next", act("turn").of(1)).strong() } else { button("Done", act("cooked").of(id)).strong() }.part()], ..Screen::default() }
     }
 
