@@ -1,0 +1,5 @@
+[
+  { "file": "shop.png", "caption": "The list, in the order you walk the shop" },
+  { "file": "cook.png", "caption": "Cooking, one step at a time with only what it uses" },
+  { "file": "kitchen.png", "caption": "Your kitchen in 3D, and where things are kept" }
+]
