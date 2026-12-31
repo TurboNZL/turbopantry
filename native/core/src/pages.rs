@@ -20,7 +20,7 @@ pages! {
 /// One above the other, as a thumb scrolls.
 pub const PHONE: &[Layout] = &[
     Layout { page: "Shop", put: &[(Title, &["WhereAreYou", "ShowMap", "Kitchen"]), (Side, &["Soon"]), (Main, &["Trouble", "Busy", "Offers", "Away", "Still", "AwayList", "Map", "Trade", "Part", "WrongPlace", "List", "Often", "Bring", "Empty", "Trolley", "AwayBought"])], not: &[] },
-    Layout { page: "Kitchen", put: &[(Title, &["TurnMap"]), (Main, &["Trouble", "Busy", "Map", "Place", "NoPlace", "Empty"])], not: &[] },
+    Layout { page: "Kitchen", put: &[(Bar, &["TurnMap"]), (Main, &["Trouble", "Busy", "Map", "Place", "NoPlace", "Empty"])], not: &[] },
     Layout { page: "Cook", put: &[(Bar, &["Add"]), (Main, &["Trouble", "Busy", "Groups", "Recipes", "Empty"])], not: &[] },
     Layout { page: "Recipe", put: &[(Bar, &["More"]), (Main, &["Trouble", "Busy", "About", "Ingredients", "Method", "Notes"])], not: &[] },
     Layout { page: "Cooking", put: &[(Bar, &["All"]), (Main, &["Steps", "Ingredients"])], not: &[] },
