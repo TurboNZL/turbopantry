@@ -25,8 +25,8 @@ fn ways() -> Vec<Vec<(&'static str, Value, Value)>> {
     let n = Value::Null; let tab = |t: &str| ("tab", Value::Null, json!(t)); let page = |t: &str| ("page", Value::Null, json!(t)); let r = ("recipe", json!(7), Value::Null); let set = ("settings", Value::Null, Value::Null); let do_ = |a: &'static str, of: Value| (a, of, Value::Null);
     let away = |more: Vec<(&'static str, Value, Value)>| { let mut v = vec![do_("leaving", Value::Null), ("leaveWho", Value::Null, json!("no")), ("leaveDays", Value::Null, json!("7")), do_("leave", Value::Null)]; v.extend(more); v };
     vec![
-        vec![tab("shop")], vec![tab("shop"), ("find", n.clone(), json!("2 mi"))], vec![do_("got", json!(11))], vec![do_("shopMap", n.clone())], vec![do_("shopMap", n.clone()), do_("part", json!("Bakery")), do_("trade", n.clone())], vec![do_("got", json!(11)), do_("finish", n.clone())], vec![do_("line", json!(11))], vec![do_("line", json!(12))], vec![do_("paste", n.clone())], vec![do_("leaving", n.clone())], away(vec![]), away(vec![do_("new", n.clone())]), away(vec![do_("add", json!(1)), do_("often", json!("Sunscreen")), do_("awayGot", json!(1)), do_("imHome", n.clone())]), away(vec![("find", n.clone(), json!("2 mi"))]), away(vec![tab("kitchen")]), away(vec![r.clone(), do_("toList", json!(7))]), vec![do_("newShopSheet", n.clone())],
-        vec![tab("kitchen")], vec![tab("kitchen"), ("find", n.clone(), json!("m"))], vec![tab("kitchen"), do_("thing", json!(1))], vec![tab("kitchen"), do_("kitchenMap", n.clone())], vec![tab("kitchen"), do_("kitchenMap", n.clone()), do_("turnKitchen", n.clone()), do_("place", json!("Fridge"))], vec![tab("kitchen"), do_("thing", json!(2))], vec![tab("kitchen"), do_("itemAll", json!(1))],
+        vec![tab("shop")], vec![tab("shop"), ("find", n.clone(), json!("2 mi"))], vec![do_("got", json!(11))], vec![do_("shopMap", n.clone())], vec![do_("shopMap", n.clone()), do_("part", json!("Bakery")), do_("trade", n.clone())], vec![do_("got", json!(11)), do_("finish", n.clone())], vec![do_("line", json!(11))], vec![do_("line", json!(12))], vec![do_("paste", n.clone())], vec![do_("leaving", n.clone())], away(vec![]), away(vec![do_("new", n.clone())]), away(vec![do_("add", json!(1)), do_("often", json!("Sunscreen")), do_("awayGot", json!(1)), do_("imHome", n.clone())]), away(vec![("find", n.clone(), json!("2 mi"))]), away(vec![("find", n.clone(), json!("m"))]), away(vec![r.clone(), do_("toList", json!(7))]), vec![do_("newShopSheet", n.clone())],
+        vec![("find", n.clone(), json!("m"))], vec![do_("thing", json!(1))], vec![do_("kitchen", n.clone())], vec![do_("kitchen", n.clone()), do_("turnKitchen", n.clone()), do_("place", json!("Fridge"))], vec![do_("thing", json!(2))], vec![do_("itemAll", json!(1))],
         vec![tab("cook")], vec![tab("cook"), ("group", n.clone(), json!("9"))], vec![tab("cook"), do_("groups", json!(7))], vec![r.clone()], vec![r.clone(), ("servings", json!([7, 1]), n.clone()), do_("timer", json!({ "label": "P", "seconds": 60 }))], vec![r.clone(), do_("cook", json!(7))], vec![r.clone(), do_("toList", json!(7))], vec![r, do_("write", json!(7))], vec![do_("write", n.clone())], vec![do_("import", n.clone())],
         vec![set.clone(), page("look")], vec![set.clone(), page("items")], vec![set.clone(), page("duplicates")], vec![set.clone(), page("stores")], vec![set.clone(), page("stores"), do_("shop", json!(5))], vec![set.clone(), page("server")], vec![set, page("server"), do_("pairing", n.clone())],
         vec![("link", n.clone(), json!(pantry_core::words::encode_pair_code(&pantry_core::words::Server { url: "https://x.org".into(), token: "t".into(), access: None })))], vec![do_("disconnect", n)],
@@ -79,7 +79,7 @@ fn every_feature_has_its_place() {
     use pantry_core::pages::{faults, unnamed, ALL, FEATURES, PHONE};
     assert_eq!(faults(PHONE), Vec::<String>::new()); assert_eq!(feature_faults(FEATURES, ALL), Vec::<String>::new());
     let mut seen = BTreeSet::new(); let mut cores: Vec<Core> = ways().iter().map(|w| go(w)).collect();
-    for tab in ["shop", "kitchen"] { let mut new = Core::default(); let mut k = kept(); for x in ["items", "list", "kitchen", "recipes"] { k[x] = json!([]); } call(&mut new, "start", json!({ "kept": k })); act(&mut new, "tab", Value::Null, json!(tab)); cores.push(new); }
+    for tab in ["shop", "cook"] { let mut new = Core::default(); let mut k = kept(); for x in ["items", "list", "kitchen", "recipes"] { k[x] = json!([]); } call(&mut new, "start", json!({ "kept": k })); act(&mut new, "tab", Value::Null, json!(tab)); cores.push(new); }
     // what only an answer of the server brings: no connection, a server that is too old, two names for one thing, an import that is not sure
     let requests = |r: &Value| -> Vec<(Value, String)> { r["deeds"].as_array().unwrap().iter().filter(|d| d["do"] == "request").map(|d| (d["id"].clone(), d["url"].as_str().unwrap().to_string())).collect() };
     let settled = |c: &mut Core, r: Value, status: u64, body: &str| for (id, _) in requests(&r) { call(c, "answer", json!({ "id": id, "status": status, "body": body })); };
@@ -89,7 +89,8 @@ fn every_feature_has_its_place() {
     for (status, body) in [(0, "".to_string()), (200, json!({ "recipe": { "title": "Soup" }, "warnings": ["No amounts were found"], "alternative": { "label": "Example", "url": "https://example.org" } }).to_string()), (1, String::new())] {
         let mut c = core(); act(&mut c, "import", Value::Null, Value::Null); let r = call(&mut c, "act", json!({ "act": "fetch", "fields": { "url": "https://x.org" } })); if status != 1 { settled(&mut c, r, status, &body); } cores.push(c);
     }
-    let mut bare = Core::default(); call(&mut bare, "start", json!({ "kept": { "server": { "url": "https://x.org", "token": "t" } } })); for t in ["shop", "cook", "kitchen"] { act(&mut bare, "tab", Value::Null, json!(t)); let (p, w) = bare.page(); assert_eq!(unnamed(p, &w.screen), Vec::<String>::new()); seen.extend(names_on(&w.screen).map(|n| (p, n))); }
+    let mut bare = Core::default(); call(&mut bare, "start", json!({ "kept": { "server": { "url": "https://x.org", "token": "t" } } })); for t in ["shop", "cook"] { act(&mut bare, "tab", Value::Null, json!(t)); let (p, w) = bare.page(); assert_eq!(unnamed(p, &w.screen), Vec::<String>::new()); seen.extend(names_on(&w.screen).map(|n| (p, n))); }
+    act(&mut bare, "kitchen", Value::Null, Value::Null); let (p, w) = bare.page(); assert_eq!(unnamed(p, &w.screen), Vec::<String>::new()); seen.extend(names_on(&w.screen).map(|n| (p, n)));
     for c in &cores { let (p, w) = c.page(); if p.is_empty() { continue; } assert_eq!(unnamed(p, &w.screen), Vec::<String>::new()); seen.extend(names_on(&w.screen).map(|n| (p, n))); }
     assert_eq!(pantry_core::pages::unseen(&seen), Vec::<String>::new());
 }
@@ -122,12 +123,12 @@ fn the_painters_names_are_up_to_date() {
     if std::env::var("WRITE").is_ok() { std::fs::write(path, &want).unwrap(); }
     assert_eq!(std::fs::read_to_string(path).unwrap_or_default(), want, "run: WRITE=1 cargo test -p pantry-core --test screens");
 }
-/// Three everyday jobs with little on the screen: settings in the dock, a line that can be swiped away, a kitchen that shows what needs you, one step at the stove.
+/// Three everyday jobs with little on the screen: settings in the dock, a line that can be swiped away, the kitchen behind a button on the list, one step at the stove.
 #[test]
 fn the_simpler_take() {
-    let mut c = core(); let s = call(&mut c, "screen", json!({})); assert_eq!(s["tabs"].as_array().unwrap().len(), 4); assert!(s["screen"]["tools"].is_null(), "no gear beside the box");
+    let mut c = core(); let s = call(&mut c, "screen", json!({})); assert_eq!(s["tabs"].as_array().unwrap().len(), 3); assert!(s["screen"]["tools"].is_null(), "no gear beside the box");
     assert!(s.to_string().contains("\"removeLine\""));
     act(&mut c, "tab", Value::Null, json!("settings")); let s = call(&mut c, "screen", json!({})); assert_eq!((s["tab"].as_str(), s["screen"]["title"].as_str(), s["screen"]["back"].is_null()), (Some("settings"), Some("Settings"), true));
-    act(&mut c, "tab", Value::Null, json!("kitchen")); let s = call(&mut c, "screen", json!({})); for x in s["screen"]["sections"].as_array().unwrap() { assert!(["Out", "Running low", ""].contains(&x["title"].as_str().unwrap()), "{x}"); }
+    act(&mut c, "tab", Value::Null, json!("shop")); act(&mut c, "kitchen", Value::Null, Value::Null); let s = call(&mut c, "screen", json!({})); assert_eq!((s["screen"]["title"].as_str(), s["screen"]["back"].is_null()), (Some("My kitchen"), false)); act(&mut c, "back", Value::Null, Value::Null); assert_eq!(call(&mut c, "screen", json!({}))["screen"]["title"], "Shop");
     act(&mut c, "tab", Value::Null, json!("cook")); act(&mut c, "recipe", json!(7), Value::Null); act(&mut c, "cook", json!(7), Value::Null); let s = call(&mut c, "screen", json!({})); let parts: Vec<&Value> = s["screen"]["sections"].as_array().unwrap().iter().flat_map(|x| x["parts"].as_array().unwrap()).collect(); assert_eq!(parts.iter().filter(|p| p["part"] == "step").count(), 1, "one step at a time");
 }

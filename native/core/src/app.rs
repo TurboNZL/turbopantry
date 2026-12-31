@@ -66,7 +66,7 @@ pub(crate) struct Shut { pub why: String, pub fix: &'static str, pub help: Act, 
 struct Job { topics: Vec<Topic>, load: bool, back: Back, then: Then }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Place { Recipe(i64), Cook(i64), Import, Edit(Option<i64>) }
+pub(crate) enum Place { Recipe(i64), Cook(i64), Import, Edit(Option<i64>), Kitchen }
 /// One line of a recipe on its way to the list. `moved`: the person put it on the other side.
 #[derive(Clone, Debug)]
 pub(crate) struct Line { pub item: Option<i64>, pub name: String, pub why: String, pub need: bool, pub qty: Option<f64>, pub unit: Option<String>, pub sure: bool, pub moved: bool }
@@ -92,7 +92,7 @@ pub struct Core {
     jobs: BTreeMap<u64, Job>, next: u64, again: BTreeSet<Topic>, deeds: Vec<Value>, alert: Option<String>,
     // ---- what is open
     pub(crate) tab: String, pub(crate) stack: Vec<Place>, pub(crate) sheet: Option<Sheet>, pub(crate) sheets: u64, pub(crate) find: BTreeMap<String, (String, u32)>, pub(crate) group: Option<i64>, /// The maps: whether they are open, what was tapped, how far round the kitchen is turned, and the part of the shop that is to trade places.
-    pub(crate) kitchen_map: bool, pub(crate) shop_map: bool, pub(crate) spot: Option<String>, pub(crate) turn: usize, pub(crate) trading: bool, pub(crate) page: String,
+    pub(crate) shop_map: bool, pub(crate) spot: Option<String>, pub(crate) turn: usize, pub(crate) trading: bool, pub(crate) page: String,
     /// What the server found for the words typed: it also looks at ingredients of recipes this phone never opened.
     pub(crate) found: (String, Vec<i64>), pub(crate) servings: BTreeMap<i64, f64>, pub(crate) ticked: BTreeSet<(i64, usize)>, pub(crate) cook: Cook, pub(crate) timers: Vec<Timer>, pub(crate) draft: Option<Draft>, pub(crate) drafts: u64, pub(crate) busy: String, pub(crate) wrong: String, /// The server is older than this app can use.
     pub(crate) old: bool,
@@ -293,7 +293,6 @@ impl Core {
         else if self.stack.pop().is_some() { self.left(); }
         else if self.server.is_some() && !self.typed().is_empty() { self.set_find(""); }
         else if self.trading { self.trading = false; }
-        else if self.kitchen_map && self.tab() == "kitchen" { self.kitchen_map = false; self.spot = None; }
         else if self.shop_map && self.tab() == "shop" { self.shop_map = false; self.spot = None; }
         else { self.deed(Deed::Leave, json!({})); }
     }

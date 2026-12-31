@@ -4,8 +4,8 @@ use turbo_screens::{pages, Area::*, Layout, PageName, Screen, Where::{self, *}};
 
 pages! {
     /// The list, the shop's map, and the list of somebody who is away.
-    Shop { WhereAreYou, ShowMap, Trouble, Busy, Offers, Away, AwayList, AwayBought, Soon, Map, Trade, Part, WrongPlace, List, Often, Bring, Empty, Trolley }
-    Kitchen { TurnMap, ShowMap, Trouble, Busy, Still, Map, Place, NoPlace, Things, Empty }
+    Shop { WhereAreYou, ShowMap, Kitchen, Trouble, Busy, Offers, Away, Still, AwayList, AwayBought, Soon, Map, Trade, Part, WrongPlace, List, Often, Bring, Empty, Trolley }
+    Kitchen { TurnMap, Trouble, Busy, Map, Place, NoPlace, Empty }
     Cook { Add, Trouble, Busy, Groups, Recipes, Empty }
     Recipe { More, Trouble, Busy, About, Ingredients, Method, Notes }
     /// At the stove.
@@ -19,8 +19,8 @@ pages! {
 
 /// One above the other, as a thumb scrolls.
 pub const PHONE: &[Layout] = &[
-    Layout { page: "Shop", put: &[(Title, &["WhereAreYou", "ShowMap"]), (Side, &["Soon"]), (Main, &["Trouble", "Busy", "Offers", "Away", "AwayList", "Map", "Trade", "Part", "WrongPlace", "List", "Often", "Bring", "Empty", "Trolley", "AwayBought"])], not: &[] },
-    Layout { page: "Kitchen", put: &[(Title, &["TurnMap", "ShowMap"]), (Main, &["Trouble", "Busy", "Still", "Map", "Place", "NoPlace", "Things", "Empty"])], not: &[] },
+    Layout { page: "Shop", put: &[(Title, &["WhereAreYou", "ShowMap", "Kitchen"]), (Side, &["Soon"]), (Main, &["Trouble", "Busy", "Offers", "Away", "Still", "AwayList", "Map", "Trade", "Part", "WrongPlace", "List", "Often", "Bring", "Empty", "Trolley", "AwayBought"])], not: &[] },
+    Layout { page: "Kitchen", put: &[(Title, &["TurnMap"]), (Main, &["Trouble", "Busy", "Map", "Place", "NoPlace", "Empty"])], not: &[] },
     Layout { page: "Cook", put: &[(Bar, &["Add"]), (Main, &["Trouble", "Busy", "Groups", "Recipes", "Empty"])], not: &[] },
     Layout { page: "Recipe", put: &[(Bar, &["More"]), (Main, &["Trouble", "Busy", "About", "Ingredients", "Method", "Notes"])], not: &[] },
     Layout { page: "Cooking", put: &[(Bar, &["All"]), (Main, &["Steps", "Ingredients"])], not: &[] },
@@ -36,7 +36,7 @@ pub const FEATURES: &[(&str, Where)] = &[
     ("a first list from what many buy", On("Shop", "Often")), ("a first list from elsewhere", On("Shop", "Bring")), ("a map of the shop that draws itself", On("Shop", "Map")), ("opening the shop's map", On("Shop", "ShowMap")),
     ("what to get in one part of the shop", On("Shop", "Part")), ("saying that a part is in the wrong place", On("Shop", "WrongPlace")), ("trading the places of two parts", On("Shop", "Trade")),
     ("being away, and coming home", On("Shop", "Away")), ("a list for where you are", On("Shop", "AwayList")), ("what was bought away", On("Shop", "AwayBought")),
-    ("what is in the house", On("Kitchen", "Things")), ("guesses stand still while nobody is home", On("Kitchen", "Still")), ("the kitchen in 3D, as it was built", On("Kitchen", "Map")), ("opening the 3D kitchen", On("Kitchen", "ShowMap")),
+    ("what is in the house", On("Shop", "Offers")), ("guesses stand still while nobody is home", On("Shop", "Still")), ("the kitchen in 3D, as it was built", On("Kitchen", "Map")), ("opening the 3D kitchen", On("Shop", "Kitchen")),
     ("turning the 3D kitchen", On("Kitchen", "TurnMap")), ("what is in a cupboard", On("Kitchen", "Place")), ("what has no place yet", On("Kitchen", "NoPlace")),
     ("recipes, those that can be cooked now first", On("Cook", "Recipes")), ("groups of recipes", On("Cook", "Groups")), ("adding a recipe", On("Cook", "Add")),
     ("a recipe", On("Recipe", "About")), ("ingredients, scaled and in metric", On("Recipe", "Ingredients")), ("a method that starts timers", On("Recipe", "Method")), ("notes on a recipe", On("Recipe", "Notes")), ("changing, grouping and deleting a recipe", On("Recipe", "More")),
@@ -49,7 +49,7 @@ pub const FEATURES: &[(&str, Where)] = &[
     // what a page says about itself
     ("no connection, told on the list", On("Shop", "Trouble")), ("no connection, told in the kitchen", On("Kitchen", "Trouble")), ("no connection, told at the recipes", On("Cook", "Trouble")), ("no connection, told on a recipe", On("Recipe", "Trouble")), ("no connection, told in the settings", On("Settings", "Trouble")), ("what is wrong with a recipe being written", On("Write", "Wrong")),
     ("the list is loading", On("Shop", "Busy")), ("the kitchen is loading", On("Kitchen", "Busy")), ("the recipes are loading", On("Cook", "Busy")), ("a recipe is loading", On("Recipe", "Busy")), ("an import is being read", On("Write", "Busy")),
-    ("nothing on the list", On("Shop", "Empty")), ("nothing in the kitchen", On("Kitchen", "Empty")), ("no recipes", On("Cook", "Empty")), ("nothing to show in the settings", On("Settings", "Empty")),
+    ("nothing on the list", On("Shop", "Empty")), ("no kitchen built yet", On("Kitchen", "Empty")), ("no recipes", On("Cook", "Empty")), ("nothing to show in the settings", On("Settings", "Empty")),
     // only on the web page
     ("building the kitchen and the shop in 3D", Missing("needs a wide screen and a mouse; the phone shows what was built")),
     ("turning the 3D kitchen freely", Missing("not built yet: the phone turns it by quarters")),

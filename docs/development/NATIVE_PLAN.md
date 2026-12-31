@@ -217,3 +217,6 @@ Each has a safe answer that is used until the owner says otherwise.
 
 ## The simpler take (2026-12-30)
 The user approved all three: on the shop page the box to type in is at the bottom, with what is probably needed above it, and a swipe to the left takes a line off; cooking shows one step with only what it uses (a key shows everything), turned by Back/Next or a swipe; the kitchen shows what is out or running low, and the rest is found by typing. Settings is a place in the dock (the owner of the apps' look decided: in every app). The box at the bottom and the swipes are in the Android painter; the browser try-out, on the engine's painter, keeps the box at the top and takes a line off with its menu.
+
+## One page for the kitchen and the list (2026-12-31)
+The user chose to combine them. The dock is Shop, Cook, Settings. What is out or low is offered above the box; typing anything says whether it is there, and its "more" key says it is out, low or where it is kept. The 3D kitchen opens from a button beside the map of the shop. There is no page to glance through the whole kitchen any more.

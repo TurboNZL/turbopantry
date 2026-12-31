@@ -20,6 +20,8 @@ impl Core {
     pub(crate) fn stay(&self) -> Option<&Stay> { self.away.stay.as_ref() }
     /// Its name and how much, when somebody counts it.
     pub(crate) fn held(&self, i: &Item) -> String { if i.counted && !i.out() { pretty_stock(i.qty, i.unit()) } else { String::new() } }
+    /// What is offered above the box: all that somebody said is out or low, then what is probably due.
+    pub(crate) fn to_offer(&self) -> Vec<&Item> { let all = kitchen::soon(self.items.iter().filter(|i| !self.listed(i.id)).map(|i| (i, self.status(i))), usize::MAX); let said = all.iter().filter(|i| !self.status(i).guess).count(); all.into_iter().take(said.max(6)).collect() }
     pub(crate) fn soon(&self) -> Vec<&Item> { kitchen::soon(self.items.iter().filter(|i| !self.listed(i.id)).map(|i| (i, self.status(i))), 6) }
     pub(crate) fn listed(&self, item: i64) -> bool { self.list.iter().any(|e| e.item_id == Some(item)) }
 
@@ -178,7 +180,7 @@ impl Core {
             },
             "cooked" => { let done = matches!(self.stack.last(), Some(crate::app::Place::Cook(_))); if done { self.stack.pop(); } self.cooked(id); }
             // ---- Kitchen
-            "kitchenMap" => { self.kitchen_map = !self.kitchen_map; self.spot = None; }
+            "kitchen" => { self.set_find(""); self.spot = None; self.stack.push(crate::app::Place::Kitchen); }
             "turnKitchen" => self.turn = (self.turn + 1) % 4,
             "place" => self.spot = of.as_str().map(Into::into),
             "keepIn" => { let p = value.as_str().filter(|p| !p.is_empty()); if let Some(i) = self.items.iter_mut().find(|i| i.id == id) { i.place = p.map(Into::into); } self.send("PUT", &format!("/api/items/{id}"), json!({ "place": p }), &[Topic::Items], Back::Nothing, Then::Nothing); }
