@@ -164,6 +164,8 @@ const MIGRATIONS: string[] = [
    CREATE INDEX trips_store ON trips (store_id, at);
    ALTER TABLE users ADD COLUMN access_id TEXT NOT NULL DEFAULT '';
    ALTER TABLE users ADD COLUMN access_secret TEXT NOT NULL DEFAULT '';`,
+  // a note that belongs to a thing, not to one line: it comes back when the thing is listed again (brought over from another app)
+  `CREATE TABLE item_notes (item_id INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE, note TEXT NOT NULL);`,
 ];
 
 export type Db = DatabaseSync;

@@ -12,6 +12,7 @@
   "dependencies": {
     "@turbopantry/shared": "workspace:*",
     "node-html-parser": "^9.0.4",
+    "pdfjs-dist": "^6.5.438",
     "playwright-core": "^1.64.0"
   },
   "devDependencies": {
