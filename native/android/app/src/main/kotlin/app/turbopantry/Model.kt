@@ -129,7 +129,7 @@ class Model(private val app: Application) {
 
     fun pdf(bytes: ByteArray?) { val d = file ?: return; file = null; if (bytes == null) return; scope.launch { answer(d.getLong("id"), Wire.send("POST", d.text("url"), Wire.headers(d.getJSONObject("headers")), Wire.pdf(bytes))) } }
     /** A PDF another app shared: it is what the next question for a file gets. */
-    fun take(bytes: ByteArray) { shared = bytes; ask("bringFile") }
+    fun take(bytes: ByteArray) { shared = bytes; ask("act", json("act" to "bringFile")) }
 
     fun attach(a: MainActivity) { act = a }
     fun detach(a: MainActivity) { if (act === a) act = null }
