@@ -22,8 +22,8 @@ describe('a database filled by v2026.12.5', () => {
   it('is copied first, and nothing in it is changed or lost', () => {
     const file = old(); const dump = (db: DatabaseSync, cols?: Record<string, string[]>) => { const out: Record<string, unknown[]> = {}, names: Record<string, string[]> = {}; for (const { name } of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as { name: string }[]) { if (cols && !cols[name]) continue; names[name] = cols?.[name] ?? (db.prepare(`PRAGMA table_info(${name})`).all() as { name: string }[]).map((c) => c.name); out[name] = db.prepare(`SELECT ${names[name]!.join(', ')} FROM ${name} ORDER BY rowid`).all(); } return { out, names }; };
     const was = new DatabaseSync(file); const before = dump(was); const version = (was.prepare('PRAGMA user_version').get() as { user_version: number }).user_version; was.close();
-    const db = openDb(file); expect(dump(db, before.names).out).toEqual(before.out); expect(before.out.items!.length).toBeGreaterThan(8); db.close();
-    const copy = `${file}.before-${version + 1}`; expect(existsSync(copy)).toBe(true); const c = new DatabaseSync(copy); expect(dump(c).out).toEqual(before.out); expect((c.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(version); c.close();
+    const db = openDb(file); expect(dump(db, before.names).out).toEqual(before.out); expect(before.out.items!.length).toBeGreaterThan(8); const now = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version; db.close();
+    const copy = `${file}.before-${now}`; expect(existsSync(copy)).toBe(true); const c = new DatabaseSync(copy); expect(dump(c).out).toEqual(before.out); expect((c.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(version); c.close();
     openDb(file).close(); expect(existsSync(`${copy}.part`)).toBe(false);
   });
   it('knows what was bought when, what was marked as out, and what is counted', async () => {
