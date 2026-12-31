@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
         if (i.action != Intent.ACTION_SEND) return
         // only what another app hands over through Android itself: never a path into this app's own files
         val u = if (i.type == "application/pdf") IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)?.takeIf { it.scheme == "content" } else null
-        if (u != null) lifecycleScope.launch { withContext(Dispatchers.IO) { bytes(u) }?.let { model.take(it) } } else i.getStringExtra(Intent.EXTRA_TEXT)?.let { model.ask("link", json("text" to it)) }
+        if (u != null) lifecycleScope.launch { withContext(Dispatchers.IO) { bytes(u) }.let { model.take(it ?: ByteArray(0)) } } // what could not be read is answered too, not dropped else i.getStringExtra(Intent.EXTRA_TEXT)?.let { model.ask("link", json("text" to it)) }
     }
     override fun onStart() { super.onStart(); seen = true; model.shown(true) }
     override fun onStop() { seen = false; model.shown(false); super.onStop() }
