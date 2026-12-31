@@ -59,7 +59,7 @@ class Model(private val app: Application) {
     var seen = false; private set
     private var act: MainActivity? = null
     private var stream: JSONObject? = null; private var live: Job? = null; private var waiting: Job? = null; private var hush: Job? = null
-    private var notify = false; private var photo: JSONObject? = null
+    private var notify = false; private var photo: JSONObject? = null; private var file: JSONObject? = null; private var shared: ByteArray? = null
 
     init {
         val kept = JSONObject()
@@ -100,6 +100,7 @@ class Model(private val app: Application) {
             Deed.copy -> { app.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", d.text("text"))); say(d, d.text("said")) }
             Deed.scan -> act?.scan()
             Deed.photo -> { photo = d; act?.choosePhoto() }
+            Deed.file -> { file = d; val now = shared; shared = null; if (now != null) pdf(now) else act?.chooseFile() }
             Deed.alarm -> Timers.set(app, if (d.has("at")) d.getLong("at") else null, d.text("text"), d.optBoolean("sound"), d.text("kind"))
             Deed.ring -> { say(d, d.text("text")); if (seen) Timers.ring(app, d.optBoolean("sound")) }
             Deed.askNotify -> act?.askNotify()
@@ -125,6 +126,10 @@ class Model(private val app: Application) {
 
     /** The picture somebody chose, made small enough to send; null: none. */
     fun photo(jpeg: ByteArray?) { val d = photo ?: return; photo = null; if (jpeg == null) return; scope.launch { answer(d.getLong("id"), Wire.send("POST", d.text("url"), Wire.headers(d.getJSONObject("headers")), Wire.picture(jpeg))) } }
+
+    fun pdf(bytes: ByteArray?) { val d = file ?: return; file = null; if (bytes == null) return; scope.launch { answer(d.getLong("id"), Wire.send("POST", d.text("url"), Wire.headers(d.getJSONObject("headers")), Wire.pdf(bytes))) } }
+    /** A PDF another app shared: it is what the next question for a file gets. */
+    fun take(bytes: ByteArray) { shared = bytes; ask("bringFile") }
 
     fun attach(a: MainActivity) { act = a }
     fun detach(a: MainActivity) { if (act === a) act = null }

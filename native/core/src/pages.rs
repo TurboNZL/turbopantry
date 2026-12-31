@@ -12,7 +12,7 @@ pages! {
     Cooking { All, Ingredients, Steps }
     /// Importing, writing and changing a recipe.
     Write { Wrong, Busy, From, Paste, Warnings, Instead, About, Ingredients, Method, Rest, Links }
-    Settings { Look, Timers, Items, Duplicates, Stores, NewStore, Trouble, Server, Notifications, Devices, Empty }
+    Settings { Look, Timers, Bring, Items, Duplicates, Stores, NewStore, Trouble, Server, Notifications, Devices, Empty }
     /// The server is too old for this app.
     Outdated { Why, How }
 }
@@ -25,7 +25,7 @@ pub const PHONE: &[Layout] = &[
     Layout { page: "Recipe", put: &[(Bar, &["More"]), (Main, &["Trouble", "Busy", "About", "Ingredients", "Method", "Notes"])], not: &[] },
     Layout { page: "Cooking", put: &[(Bar, &["All"]), (Main, &["Steps", "Ingredients"])], not: &[] },
     Layout { page: "Write", put: &[(Main, &["Wrong", "Busy", "From", "Paste", "Warnings", "Instead", "About", "Ingredients", "Method", "Rest", "Links"])], not: &[] },
-    Layout { page: "Settings", put: &[(Main, &["Trouble", "Look", "Timers", "Items", "Duplicates", "Stores", "NewStore", "Server", "Notifications", "Devices", "Empty"])], not: &[] },
+    Layout { page: "Settings", put: &[(Main, &["Trouble", "Look", "Timers", "Bring", "Items", "Duplicates", "Stores", "NewStore", "Server", "Notifications", "Devices", "Empty"])], not: &[] },
     Layout { page: "Outdated", put: &[(Main, &["Why", "How"])], not: &[] },
 ];
 
@@ -43,7 +43,7 @@ pub const FEATURES: &[(&str, Where)] = &[
     ("cooking step by step", On("Cooking", "Steps")), ("ingredients at the stove", On("Cooking", "Ingredients")), ("every ingredient at the stove", On("Cooking", "All")),
     ("importing from a link", On("Write", "From")), ("importing from text", On("Write", "Paste")), ("what an import was not sure of", On("Write", "Warnings")), ("another source for the same recipe", On("Write", "Instead")),
     ("a recipe's title, photo and times", On("Write", "About")), ("writing ingredients", On("Write", "Ingredients")), ("writing the method", On("Write", "Method")), ("notes, tags and source", On("Write", "Rest")), ("linking ingredients to the pantry", On("Write", "Links")),
-    ("styles and colours", On("Settings", "Look")), ("the sound of a timer", On("Settings", "Timers")), ("everything about an item", On("Settings", "Items")), ("merging duplicates", On("Settings", "Duplicates")), ("shops and their order", On("Settings", "Stores")), ("adding a shop", On("Settings", "NewStore")),
+    ("styles and colours", On("Settings", "Look")), ("the sound of a timer", On("Settings", "Timers")), ("everything about an item", On("Settings", "Items")), ("bringing a list from another app", On("Settings", "Bring")), ("merging duplicates", On("Settings", "Duplicates")), ("shops and their order", On("Settings", "Stores")), ("adding a shop", On("Settings", "NewStore")),
     ("the server and your name", On("Settings", "Server")), ("a notification when the list changes", On("Settings", "Notifications")), ("pairing and removing devices", On("Settings", "Devices")),
     ("what to do about an old server", On("Outdated", "How")), ("why an old server will not do", On("Outdated", "Why")),
     // what a page says about itself

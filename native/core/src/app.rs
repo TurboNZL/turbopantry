@@ -39,6 +39,8 @@ pub enum Deed {
     Scan,
     /// Let the person choose a picture, send it to `url` and give the answer to `answer`.
     Photo,
+    /// Let the person choose a PDF (or take the one shared to the app), send it to `url` and give the answer to `answer`.
+    File,
     /// A timer is running that rings `at` this time, also when the app is not open; none when `at` is missing.
     Alarm,
     Ring,
@@ -59,7 +61,7 @@ impl Topic {
 /// How to take a change back that did not get through.
 pub(crate) enum Back { Nothing, Line(Entry, usize), Changed(Entry), Known(Vec<(i64, Option<Known>)>), Trip(String) }
 /// What a good answer leads to.
-pub(crate) enum Then { Nothing, Say(String), Undoable(String, Act), Load, Added(String), States(String), Trip(String), Health, Shop, Saved, Photo, Import, Linked(usize), Learned, Brought, Code, Knock(Server), Connect(Server), Close, Found(String) }
+pub(crate) enum Then { Nothing, Say(String), Undoable(String, Act), Load, Added(String), States(String), Trip(String), Health, Shop, Saved, Photo, Listed, Import, Linked(usize), Learned, Brought, Code, Knock(Server), Connect(Server), Close, Found(String) }
 /// Why connecting did not work: a plain sentence, the one button that helps, and what somebody who helps wants to know.
 #[derive(Clone, Debug)]
 pub(crate) struct Shut { pub why: String, pub fix: &'static str, pub help: Act, pub detail: String }
@@ -73,7 +75,7 @@ pub(crate) struct Line { pub item: Option<i64>, pub name: String, pub why: Strin
 #[derive(Clone, Debug)]
 pub(crate) struct ItemForm { pub id: i64, pub mode: CountMode, pub unit: Option<String>, pub step: f64, pub usual: f64, pub min: f64, pub category: String, pub place: Option<String>, pub essential: bool, pub aliases: Vec<String>, pub more: bool }
 #[derive(Clone, Debug)]
-pub(crate) enum Sheet { For { recipe: i64, lines: Vec<Line> }, OnList(i64), Thing(i64), Finished { trip: String, bought: usize, learned: Option<String> }, Paste, Item(ItemForm), Groups(i64), Connect(Server), Pairing(Option<String>), Shop(i64), /** going away: whether nobody is at home, and for how many days */ Leaving { empty: bool, days: i64 }, /** coming home: what comes along */ Home }
+pub(crate) enum Sheet { For { recipe: i64, lines: Vec<Line> }, OnList(i64), Thing(i64), Finished { trip: String, bought: usize, learned: Option<String> }, Paste, Item(ItemForm), Groups(i64), Connect(Server), Pairing(Option<String>), Shop(i64), /** going away: whether nobody is at home, and for how many days */ Leaving { empty: bool, days: i64 }, /** coming home: what comes along */ Home, /** what was read from another app's list, before it is saved */ Bring(Vec<Value>) }
 #[derive(Clone, Debug)]
 pub(crate) struct Timer { pub id: u64, pub label: String, pub ends: Option<f64>, pub left: f64, pub rang: bool }
 /// A recipe being written, changed or imported. `choices` go with `recipe.ingredients`.
@@ -202,7 +204,7 @@ impl Core {
         }
         if !good { if let Then::Knock(s) | Then::Connect(s) = &job.then { let s = s.clone(); return self.shut(&s, status, &v); } }
         if let (0, Back::Trip(_)) = (status, &job.back) { return; } // no connection: it is kept, and sent when there is one
-        let why = (!good).then(|| problem(status, &v)); self.came_back(id, why.as_deref(), &v);
+        let why = (!good).then(|| if status == 404 && matches!(job.then, Then::Listed) { "Update your server first: it cannot read lists yet.".into() } else { problem(status, &v) }); self.came_back(id, why.as_deref(), &v);
         match why { None => self.follow(job.then, v), Some(why) => { self.undo(job.back); self.failed(job.then, why); } }
         for t in job.topics { self.load(t); }
     }
@@ -363,6 +365,7 @@ impl Core {
             Then::Shop => { self.settings.store = v["id"].as_i64(); self.keep_settings(); let n = v["name"].as_str().unwrap_or("").to_string(); self.say(format!("You are at {n}")); }
             Then::Trip(id) => { self.unsent.retain(|w| w.id != id); self.keep_trips(); }
             Then::Saved => { self.busy.clear(); let mut r: Recipe = serde_json::from_value(v).unwrap_or_default(); if r.group_ids.is_empty() { if let Some(o) = self.recipe(r.id) { r.group_ids = o.group_ids.clone(); } } let id = r.id; self.remember(r); self.stack.retain(|p| !matches!(p, Place::Import | Place::Edit(_))); self.left(); if !self.stack.contains(&Place::Recipe(id)) { self.stack.push(Place::Recipe(id)); } }
+            Then::Listed => if let Some(t) = v["things"].as_array() { self.open_sheet(Sheet::Bring(t.clone())); },
             Then::Photo => { self.busy.clear(); if let (Some(d), Some(p)) = (&mut self.draft, v["path"].as_str()) { d.picture = Some(p.into()); } }
             Then::Import => { self.busy.clear(); let i: Import = serde_json::from_value(v).unwrap_or_default(); let choices = i.recipe.ingredients.iter().map(|x| links::guess(x, &self.items)).collect(); self.drafts += 1; self.draft = Some(Draft { picture: i.recipe.image_url.clone(), recipe: i.recipe, choices, warnings: i.warnings, alternative: i.alternative }); }
             Then::Linked(i) => { if let (Some((r, c)), Some(id)) = (&mut self.saving, v["id"].as_i64()) { r.ingredients[i].item_id = Some(id); c[i] = Choice::Item { id, alias: false }; } self.save_on(); }
@@ -475,6 +478,7 @@ impl Core {
             "write" => { self.drafts += 1; let r = (id > 0).then(|| self.recipe(id).cloned()).flatten(); let r2 = r.clone().unwrap_or_default(); self.draft = Some(Draft { choices: r2.ingredients.iter().map(|i| links::guess(i, &self.items)).collect(), picture: r2.image_url.clone(), recipe: r2, ..Draft::default() }); self.stack.push(Place::Edit(r.map(|r| r.id))); }
             "choose" => { let i = id.max(0) as usize; if let Some(d) = &self.draft { if let Some(g) = d.recipe.ingredients.get(i) { let c = match word { "none" => Choice::None, "new" => Choice::New { name: links::new_name(g) }, w => { let id = w.parse().unwrap_or(0); Choice::Item { id, alias: self.item(id).is_some_and(|it| links::teaches(g, it)) } } }; if let Some(d) = &mut self.draft { d.choices[i] = c; } } } }
             "saveRecipe" => self.save_recipe(fields),
+            "bringFile" => if let Some(s) = self.server.clone() { self.next += 1; let (url, headers) = Self::way(&s, "/api/list/pdf"); self.jobs.insert(self.next, Job { topics: vec![], load: false, back: Back::Nothing, then: Then::Listed }); let id = self.next; self.deed(Deed::File, json!({ "id": id, "url": url, "headers": headers })); },
             "photo" => if let Some(s) = self.server.clone() { self.next += 1; let (url, headers) = Self::way(&s, "/api/images"); self.jobs.insert(self.next, Job { topics: vec![], load: false, back: Back::Nothing, then: Then::Photo }); let id = self.next; self.deed(Deed::Photo, json!({ "id": id, "url": url, "headers": headers })); },
             "noPhoto" => if let Some(d) = &mut self.draft { d.picture = None; },
             // ---- timers

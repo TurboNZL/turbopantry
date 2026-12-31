@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
+import androidx.core.content.IntentCompat
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -29,6 +30,11 @@ class MainActivity : ComponentActivity() {
     private val asker = registerForActivityResult(ActivityResultContracts.RequestPermission()) { } // without it the timers still ring in the app
     private val chooser = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> lifecycleScope.launch { model.photo(u?.let { withContext(Dispatchers.IO) { small(it) } }) } }
 
+    private val opener = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u -> lifecycleScope.launch { model.pdf(u?.let { withContext(Dispatchers.IO) { bytes(it) } }) } }
+    fun chooseFile() = opener.launch(arrayOf("application/pdf"))
+    /** No more than the server takes, and one byte over so that it can say the file is too large. */
+    private fun bytes(u: Uri): ByteArray? = try { contentResolver.openInputStream(u)?.use { it.readNBytes(5 * 1024 * 1024 + 1) } } catch (e: Exception) { null }
+
     fun scan() = scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false).setOrientationLocked(false).setPrompt(""))
     fun choosePhoto() = chooser.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     fun askNotify() { if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) asker.launch(Manifest.permission.POST_NOTIFICATIONS) }
@@ -44,7 +50,12 @@ class MainActivity : ComponentActivity() {
         setContent { App(model) }
     }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); follow(i) }
-    private fun follow(i: Intent) { if (i.action == Intent.ACTION_SEND) i.getStringExtra(Intent.EXTRA_TEXT)?.let { model.ask("link", json("text" to it)) } }
+    private fun follow(i: Intent) {
+        if (i.action != Intent.ACTION_SEND) return
+        // only what another app hands over through Android itself: never a path into this app's own files
+        val u = if (i.type == "application/pdf") IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)?.takeIf { it.scheme == "content" } else null
+        if (u != null) lifecycleScope.launch { withContext(Dispatchers.IO) { bytes(u) }?.let { model.take(it) } } else i.getStringExtra(Intent.EXTRA_TEXT)?.let { model.ask("link", json("text" to it)) }
+    }
     override fun onStart() { super.onStart(); seen = true; model.shown(true) }
     override fun onStop() { seen = false; model.shown(false); super.onStop() }
     override fun onDestroy() { model.detach(this); super.onDestroy() }

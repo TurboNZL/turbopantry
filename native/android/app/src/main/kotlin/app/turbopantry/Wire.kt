@@ -32,6 +32,7 @@ object Wire {
         try { client.newCall(Request.Builder().url(url).headers(headers.toHeaders()).method(method, body).build()).execute().use { it.code to (it.body?.string().orEmpty()) } } catch (e: Exception) { 0 to (e.message ?: "") }
     }
     fun picture(jpeg: ByteArray): RequestBody = jpeg.toRequestBody("image/jpeg".toMediaType())
+    fun pdf(bytes: ByteArray): RequestBody = bytes.toRequestBody("application/pdf".toMediaType())
     fun json(text: String): RequestBody = text.toByteArray().toRequestBody("application/json".toMediaType())
 
     /** The live stream: calls `heard` with each topic and who changed it, and with "open" when it is back after being away. */

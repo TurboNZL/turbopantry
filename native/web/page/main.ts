@@ -21,7 +21,7 @@ async function run() {
     if (d.do === 'request') queue = queue.then(async () => { const u = new URL(d.url); const r = await server.call(d.method, u.pathname + u.search, d.headers, d.body); ask('answer', JSON.stringify({ id: d.id, status: r.status, body: r.body })); }).catch((e) => console.error(e));
     else if (d.do === 'keep') { if (d.value === null) delete kept[d.key]; else kept[d.key] = d.value; }
     else if (d.do === 'open') window.open(d.url, '_blank', 'noopener');
-    else if (d.do === 'scan' || d.do === 'photo') queueMicrotask(() => tell('Not in this try-out: that needs a phone.'));
+    else if (d.do === 'scan' || d.do === 'photo' || d.do === 'file') queueMicrotask(() => tell('Not in this try-out: that needs a phone.'));
   };
   await init({ module_or_path: await unpack(WASM.core) });
   start(JSON.stringify(kept));

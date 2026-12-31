@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 // The core against the real server: this file does what the phone does (sends the requests, keeps what is to be kept) and nothing else.
 //   cargo build --example ask && node --test test/live.test.mjs
 import assert from 'node:assert/strict';
@@ -153,6 +154,13 @@ test('the maps: the kitchen as it was built, and a shop that draws itself', asyn
   w = await p.act('turnKitchen'); assert.deepEqual([map().find((b) => b.label === 'Fridge').w, map().find((b) => b.label === 'Fridge').d], [2, 3]); assert.deepEqual(await s.sam('GET', '/api/layouts/pantry'), built, 'looking changes nothing'); await p.do('back'); assert.ok(!(await p.see()).parts.some((x) => x.part === 'map'));
   for (const name of ['Bananas', 'Bread', 'Milk']) await s.sam('POST', '/api/list', { name, qty: null }); const shop = await s.sam('POST', '/api/stores', { name: 'Map shop' }); await p.do('wake'); await p.rest(); await p.act('tab', undefined, 'shop'); await p.act('store', shop.id); w = await p.act('shopMap'); assert.equal(map().find((b) => b.label === 'Bakery').note, '1 to get'); assert.equal(map().length, 9); w = await p.act('part', 'Bakery'); assert.ok(w.line('Bread')); assert.equal(w.line('Milk'), undefined);
   await p.act('trade'); p.heard(); w = await p.act('part', 'Dairy & eggs'); assert.equal(p.said.at(-1).text, 'Bakery and Dairy & eggs traded places'); const order = async () => (await s.sam('GET', '/api/stores')).find((x) => x.id === shop.id).order; assert.ok((await order()).indexOf('Bread') < (await order()).indexOf('Milk & cream')); w = await p.act('shopMap'); assert.deepEqual(heads(w), ['Fresh produce', 'Bakery', 'Dairy & eggs']); await clear(); p.end();
+});
+
+test('a list from another app is shown first, and saved when the person says so', async () => {
+  await clear(); const p = await phone(); await p.act('settings'); await p.act('page', undefined, 'items'); let w = await p.act('bringFile'); const d = p.other.find((x) => x.do === 'file'); assert.ok(d, 'the phone is asked for a file');
+  const r = await fetch(d.url, { method: 'POST', headers: d.headers, body: readFileSync(new URL('../../packages/server/test/fixtures/list.pdf', import.meta.url)) }); await p.do('answer', { id: d.id, status: r.status, body: await r.text() }); await p.rest(); w = await p.see();
+  assert.equal(w.screen.sheet.title, 'Add this list?'); assert.ok(w.screen.sheet.parts.some((x) => x.text === 'For the list: 27')); assert.ok(w.screen.sheet.parts.some((x) => x.text === 'Crossed off: 26')); assert.deepEqual(await list(), [], 'nothing yet');
+  p.heard(); w = await p.act('bring'); assert.deepEqual(p.heard(), ['27 on the list, the rest found by typing']); assert.equal((await list()).length, 27); assert.ok(await item('clangle')); await clear(); p.end();
 });
 
 test('stores, duplicates, another device', async () => {

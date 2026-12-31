@@ -220,3 +220,6 @@ The user approved all three: on the shop page the box to type in is at the botto
 
 ## One page for the kitchen and the list (2026-12-31)
 The user chose to combine them. The dock is Shop, Cook, Settings. What is out or low is offered above the box; typing anything says whether it is there, and its "more" key says it is out, low or where it is kept. The 3D kitchen opens from a button beside the map of the shop. There is no page to glance through the whole kitchen any more.
+
+## A list from another app (2026-12-31)
+A PDF of a list (AnyList first) is chosen on the phone, or shared to the app. The server reads its text and lines (`packages/server/src/import/list-pdf.ts`), the phone shows what was found, and nothing is saved until confirmed. Not crossed off: on the list. Crossed off: only made known, so typing finds it. Notes are remembered per thing. Needs a server with the `bring` feature. Not in the browser try-out.
