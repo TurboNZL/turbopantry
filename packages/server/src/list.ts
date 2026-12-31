@@ -38,7 +38,7 @@ export function addToList(db: Db, input: AddInput, user: string, recipeId: numbe
   const name = item.name;
   const qty = input.qty === undefined ? item.defaultQty : input.qty;
   const unit = input.unit === undefined ? item.unit : input.unit; // no unit given with an amount ("750 chicken"): the item's own
-  const note = (input.note ?? '').trim().slice(0, 200);
+  const note = (input.note ?? '').trim().slice(0, 200) || (db.prepare('SELECT note FROM item_notes WHERE item_id = ?').get(item.id) as { note: string } | undefined)?.note || '';
   const keep = input.stock === 'keep';
 
   if (input.stock === 'out' && item.qty > 0) adjustStock(db, [{ itemId: item.id, delta: -item.qty }], 'out', user, recipeId);
@@ -89,6 +89,7 @@ export function updateEntry(db: Db, id: number, patch: EntryPatch, user: string)
     if (patch.qty !== undefined || patch.note !== undefined || patch.unit !== undefined) {
       db.prepare('UPDATE list_items SET qty = ?, unit = ?, note = ? WHERE id = ?').run(patch.qty === undefined ? cur.qty : patch.qty, patch.unit === undefined ? cur.unit : patch.unit, (patch.note ?? cur.note).slice(0, 200), id);
     }
+    if (patch.note !== undefined && cur.item_id) db.prepare('UPDATE item_notes SET note = ? WHERE item_id = ?').run(patch.note.slice(0, 200), cur.item_id); // a remembered note follows what it was changed to
     if (patch.checked !== undefined && patch.checked !== !!cur.checked) {
       const now = getEntry(db, id)!;
       if (patch.checked) {
