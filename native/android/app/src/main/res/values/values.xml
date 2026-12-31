@@ -1,5 +1,5 @@
 <resources>
-    <color name="ic_launcher_background">#17171c</color>
+    <color name="ic_launcher_background">#141518</color>
     <style name="Theme.TurboPantry" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
