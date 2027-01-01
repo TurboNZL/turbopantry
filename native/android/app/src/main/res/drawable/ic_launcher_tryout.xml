@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="23.31" android:translateY="21.76" android:scaleX="0.62" android:scaleY="0.62">
+        <path android:fillColor="#FF2FC08C" android:fillType="evenOdd" android:pathData="M47,13H91V37H81.5C84.5,42 86,47 86,52A39,39 0 1 1 47,13ZM18,52a29,29 0 1,0 58,0a29,29 0 1,0 -58,0Z" />
+        <group android:translateX="30" android:translateY="35" android:scaleX="0.34" android:scaleY="0.34">
+            <path android:fillColor="#FF2FC08C" android:fillType="evenOdd" android:pathData="M33,6h34a5,5 0 0 1 5,5v5a5,5 0 0 1 -5,5h-34a5,5 0 0 1 -5,-5v-5a5,5 0 0 1 5,-5ZM29,27H71Q84,35 84,50V80Q84,93 71,93H29Q16,93 16,80V50Q16,35 29,27ZM16,58V70H84V58Z" />
+        </group>
+    </group>
+    <!-- A try-out says so on its icon (the user's rule). Take this out when these builds become the released app. -->
+    <path android:fillColor="#FFFFB020" android:pathData="M0,65H108V82H0Z" />
+    <group android:translateX="-1">
+        <path android:strokeColor="#FF141518" android:strokeWidth="2.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M42,69h8M46,69v9M52.5,78v-9h3a2.5,2.5 0 0 1 0,5h-3M55.5,74l3,4M61,69l3.5,4.5 3.5,-4.5M64.5,73.5v4.5" />
+    </group>
+</vector>
